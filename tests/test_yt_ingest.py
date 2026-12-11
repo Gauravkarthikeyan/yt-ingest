@@ -400,6 +400,18 @@ class GridTests(unittest.TestCase):
         self.assertEqual(probe.stdout.strip(), "1620,480")  # 6 tall cells, one row for 5 frames
 
 
+class OutlineTests(unittest.TestCase):
+    def test_long_videos_without_chapters_get_ten_points(self):
+        cues = [yi.Cue(t, t + 5, f"Part {t}. More words here.") for t in range(0, 1200, 30)]
+        out = yi.outline(cues, 1200, lambda t, label: label)
+        points = [ln for ln in out if ln.startswith("- ")]
+        self.assertEqual(len(points), 10)
+        self.assertEqual(points[1], "- **2:00** Part 120.")
+
+    def test_short_videos_skip_it(self):
+        self.assertEqual(yi.outline([yi.Cue(0, 1, "hi")], 300, lambda t, label: label), [])
+
+
 class FailureMessageTests(unittest.TestCase):
     def test_bot_check_suggests_cookies(self):
         msg = yi.explain_ytdlp_failure("ERROR: [youtube] abc: Sign in to confirm you're not a bot. Use --cookies")

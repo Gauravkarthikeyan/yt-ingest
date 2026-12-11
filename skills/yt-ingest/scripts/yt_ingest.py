@@ -940,6 +940,8 @@ def write_report(
         lines += ["## Description", "", desc[:1200] + ("…" if len(desc) > 1200 else ""), ""]
     if src.chapters and not zoom:
         lines += ["## Chapters", ""] + [f"- {fmt_time(c.get('start_time', 0))} {c.get('title', '')}" for c in src.chapters] + [""]
+    if not zoom and not src.chapters:
+        lines += outline(src.captions, src.duration, src.link)
     lines += ["## Timeline", ""]
     chapter_at = _chapter_lookup(src.chapters)
     last_chapter = None
@@ -972,6 +974,22 @@ def write_report(
     if src.captions and not zoom:
         (out / "transcript.md").write_text(_transcript(src), encoding="utf-8")
     return report
+
+
+def outline(cues: list[Cue], duration: float, link, parts: int = 10) -> list[str]:
+    """For long videos without chapters: what is being said at ten evenly spaced
+    points, so an agent can pick where to look before reading the whole timeline."""
+    if duration < 600 or not cues:
+        return []
+    out = ["## Outline", "", "No chapters, so here is what is being said every tenth of the way through:", ""]
+    step = duration / parts
+    for n in range(parts):
+        start = n * step
+        said = text_between(cues, start, start + step)
+        if said:
+            first = re.split(r"(?<=[.!?])\s", said, maxsplit=1)[0]
+            out.append(f"- **{link(start, fmt_time(start))}** {first[:160]}{'…' if len(first) > 160 else ''}")
+    return out + [""]
 
 
 def _transcript(src: Source) -> str:
@@ -1062,6 +1080,12 @@ def ingest(args: argparse.Namespace) -> Result:
         zoom = (start, end)
 
     t = lap("metadata", t0)
+    if src.duration > 2 * 3600 and not zoom and not args.transcript_only:
+        print(
+            f"yt-ingest: this is {fmt_time(src.duration)} long. Watching it all takes a while; "
+            "--transcript-only, or --from/--to on the part you need, is much faster.",
+            file=sys.stderr,
+        )
     if not is_file:
         full = sorted(work.glob(f"video-{720 if args.hd else 360}p.*"))
         if zoom and full:
