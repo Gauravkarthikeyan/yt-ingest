@@ -101,6 +101,8 @@ class Cue:
     start: float
     end: float
     text: str
+    turn: bool = False  # a new speaker starts talking here
+    speaker: str = ""  # their name, when the captions give one
 
 
 _TAG = re.compile(r"<[^>]+>")
@@ -165,11 +167,38 @@ def parse_json3(data: dict) -> list[Cue]:
     return cues
 
 
+# Speaker changes as captioners write them: ">>" (broadcast style, YouTube auto
+# captions), a dialogue dash, or a name: "[Anna]", "ANNA:". ("Note: ..." is not a name.)
+_TURN = re.compile(r"\s*>>\s*|^[-\u2013\u2014]\s+|(?<=[.!?\u2026])\s+[-\u2013\u2014]\s+")
+_NAMED = re.compile(r"^(?:\[([^\]]{1,30})\]:?|([A-Z][A-Z.'-]+(?: [A-Z][A-Z.'-]+){0,2}):)\s+")
+
+
+def split_turns(cues: list[Cue]) -> list[Cue]:
+    """Split cues where the speaker changes and strip the markers. A cue with two
+    turns is cut in two, its time shared out by length."""
+    out: list[Cue] = []
+    for c in cues:
+        parts = [p.strip() for p in _TURN.split(c.text)]
+        starts_turn = bool(_TURN.match(c.text))
+        pieces = [(i > 0 or starts_turn, p) for i, p in enumerate(parts) if p]
+        total = sum(len(p) for _, p in pieces) or 1
+        t = c.start
+        for turn, text in pieces:
+            speaker = ""
+            m = _NAMED.match(text)
+            if m and len(text) > m.end():
+                speaker, text, turn = next(g for g in m.groups() if g).strip().title(), text[m.end() :], True
+            end = t + (c.end - c.start) * len(text) / total
+            out.append(Cue(round(t, 2), round(end, 2), text, turn, speaker))
+            t = end
+    return out
+
+
 def load_captions(path: Path) -> list[Cue]:
     raw = path.read_text(encoding="utf-8", errors="replace")
     if path.suffix == ".json3":
-        return parse_json3(json.loads(raw))
-    return parse_vtt(raw)
+        return split_turns(parse_json3(json.loads(raw)))
+    return split_turns(parse_vtt(raw))
 
 
 # ----------------------------------------------------------------- frame choice
@@ -885,7 +914,19 @@ def _sheet(group: list[Keyframe], target: Path, grid: Grid, *, labels: bool, pre
 
 
 def text_between(cues: list[Cue], start: float, end: float) -> str:
-    return " ".join(c.text for c in cues if start <= c.start < end).strip()
+    """What was said in [start, end). Each speaker turn starts a new line."""
+    return _join_turns([c for c in cues if start <= c.start < end])
+
+
+def _join_turns(cues: list[Cue]) -> str:
+    out = ""
+    for c in cues:
+        if c.turn:
+            who = f"**{c.speaker}:** " if c.speaker else "\u2014 "
+            out = f"{out}\n{who}{c.text}" if out else f"{who}{c.text}"
+        else:
+            out = f"{out} {c.text}" if out else c.text
+    return out.strip()
 
 
 def write_report(
@@ -961,7 +1002,7 @@ def write_report(
         # The first frame also owns anything said before it.
         said = text_between(src.captions, f.t if (i or zoom) else float("-inf"), end)
         if said:
-            lines.append(f"> {said}")
+            lines += ["> " + ln for ln in said.split("\n")]
         if f.text and difflib.SequenceMatcher(None, f.text, last_text).ratio() < 0.85:
             lines += ["", "On screen:", "```text", f.text, "```"]
             last_text = f.text
@@ -985,7 +1026,7 @@ def outline(cues: list[Cue], duration: float, link, parts: int = 10) -> list[str
     step = duration / parts
     for n in range(parts):
         start = n * step
-        said = text_between(cues, start, start + step)
+        said = " ".join(c.text for c in cues if start <= c.start < start + step)
         if said:
             first = re.split(r"(?<=[.!?])\s", said, maxsplit=1)[0]
             out.append(f"- **{link(start, fmt_time(start))}** {first[:160]}{'…' if len(first) > 160 else ''}")
@@ -995,15 +1036,15 @@ def outline(cues: list[Cue], duration: float, link, parts: int = 10) -> list[str
 def _transcript(src: Source) -> str:
     """Paragraphs of about 30 s each, timestamped, for reading or grepping."""
     paras: list[str] = []
-    cur: list[str] = []
+    cur: list[Cue] = []
     start = src.captions[0].start
     for c in src.captions:
         if cur and c.start - start >= 30:
-            paras.append(f"**[{fmt_time(start)}]** " + " ".join(cur))
+            paras.append(f"**[{fmt_time(start)}]** " + _join_turns(cur).replace("\n", "  \n"))
             cur, start = [], c.start
-        cur.append(c.text)
+        cur.append(c)
     if cur:
-        paras.append(f"**[{fmt_time(start)}]** " + " ".join(cur))
+        paras.append(f"**[{fmt_time(start)}]** " + _join_turns(cur).replace("\n", "  \n"))
     return f"# Transcript: {src.title}\n\n" + "\n\n".join(paras) + "\n"
 
 

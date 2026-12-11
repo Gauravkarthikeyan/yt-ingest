@@ -72,6 +72,39 @@ a <c>tiny</c> compiler
         self.assertEqual(len(cues), 1)
         self.assertEqual((cues[0].start, cues[0].end, cues[0].text), (1.2, 2.0, "hello world"))
 
+    def test_speaker_turns(self):
+        cues = yi.split_turns(
+            [
+                yi.Cue(0, 4, ">> so what is a log? >> an append only file."),
+                yi.Cue(4, 6, "- Did you sync it? - Twice."),
+                yi.Cue(6, 8, "ANNA: we fsync first"),
+                yi.Cue(8, 9, "[Ben] then reply"),
+            ]
+        )
+        self.assertEqual(
+            [(c.text, c.turn, c.speaker) for c in cues],
+            [
+                ("so what is a log?", True, ""),
+                ("an append only file.", True, ""),
+                ("Did you sync it?", True, ""),
+                ("Twice.", True, ""),
+                ("we fsync first", True, "Anna"),
+                ("then reply", True, "Ben"),
+            ],
+        )
+        # A cue with two turns shares its time out by length, so search still lands right.
+        self.assertEqual((cues[0].start, cues[1].start, cues[1].end), (0, 1.84, 4.0))  # 17 of 37 chars
+        self.assertEqual(
+            yi.text_between(cues, 0, 9).split("\n"),
+            ["\u2014 so what is a log?", "\u2014 an append only file.", "\u2014 Did you sync it?", "\u2014 Twice.",
+             "**Anna:** we fsync first", "**Ben:** then reply"],
+        )  # fmt: skip
+
+    def test_not_speaker_turns(self):
+        texts = ["It dropped to -5 degrees - well - cold.", "Note: this is not a name", "a >>= b"]
+        cues = yi.split_turns([yi.Cue(i, i + 1, t) for i, t in enumerate(texts)])
+        self.assertEqual([(c.text, c.turn) for c in cues][:2], [(texts[0], False), (texts[1], False)])
+
     def test_caption_language_prefers_human_then_original_auto(self):
         info = {"language": "en", "subtitles": {}, "automatic_captions": {"en": [], "en-orig": [], "de": []}}
         self.assertEqual(yi.pick_caption_lang(info, None), ("en-orig", "automatic_captions"))
@@ -216,7 +249,8 @@ class EndToEndTests(unittest.TestCase):
         )
         (cls.tmp / "demo.en.vtt").write_text(
             "WEBVTT\n\n00:00:00.500 --> 00:00:03.000\nfirst the dark part\n\n"
-            "00:00:06.500 --> 00:00:09.000\nnow it turns orange\n\n00:00:12.000 --> 00:00:14.000\nand the test pattern\n"
+            "00:00:06.500 --> 00:00:09.000\nnow it turns orange\n\n"
+            "00:00:12.000 --> 00:00:14.000\nand the test pattern\n>> looks like an old TV\n"
         )
         cls.video = video
 
@@ -242,8 +276,11 @@ class EndToEndTests(unittest.TestCase):
         md = res.report.read_text()
         self.assertIn("new shot", md)
         self.assertIn("> first the dark part", md)
-        self.assertIn("and the test pattern", md)
-        self.assertTrue((res.report.parent / "transcript.md").exists())
+        # The ">>" speaker change starts its own line, here under the next frame (0:13).
+        self.assertIn("> and the test pattern\n", md)
+        self.assertIn("> \u2014 looks like an old TV", md)
+        transcript = (res.report.parent / "transcript.md").read_text()
+        self.assertIn("and the test pattern  \n\u2014 looks like an old TV", transcript)
 
     def test_zoom_is_frame_by_frame(self):
         res = self.watch("--from", "5", "--to", "7", "--fps", "5")
