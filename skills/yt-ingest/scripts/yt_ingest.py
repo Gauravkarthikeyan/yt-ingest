@@ -4,9 +4,12 @@
 Instead of decoding every frame, it decodes only the keyframes of a low-res
 copy, scores how much each one changed, keeps the moments that matter, lays
 them out as timestamped contact sheets, and lines the captions up with them in
-one markdown file. A second mode ("zoom") does true frame-by-frame on a range.
+one markdown file. It reads text on screen (tesseract, if installed),
+transcribes videos without captions (faster-whisper or whisper, if installed),
+and can find a moment by what is said or shown and zoom in on it frame by frame.
 
     yt-ingest URL                       # watch the whole video
+    yt-ingest URL --find "fsync"        # find that moment and zoom in on it
     yt-ingest URL --from 4:10 --to 4:40 # frame by frame on half a minute
     yt-ingest ./talk.mp4                # local files work too
 
@@ -18,8 +21,12 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import dataclasses
+import difflib
 import html
 import json
+import math
+import os
 import re
 import shutil
 import subprocess
@@ -28,10 +35,14 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 SHEET_COLS, SHEET_ROWS = 4, 3
 CELL_W, CELL_H = 480, 270
 SCENE_CUT = 0.25  # ffmpeg scene score above which a keyframe counts as a new shot
+THUMB_W, THUMB_H = 64, 36  # grey thumbnails for comparing frames pixel by pixel
+PIXEL_MOVED = 24  # a thumbnail pixel "changed" when it moves more than this (0-255)
+DUPLICATE = 0.004  # under 0.4 % of pixels changed: the same picture, not worth a frame
+STATIC_VIDEO = 0.02  # median change under 2 %: slides, a screen recording or a still camera
 
 
 class IngestError(Exception):
@@ -150,6 +161,35 @@ class Keyframe:
     t: float
     score: float
     path: Path
+    text: str = ""  # what tesseract read on screen
+    new_screen: bool = False  # a static video changed here: new slide, new code, new page
+
+
+def changed(a: bytes, b: bytes) -> float:
+    """Share of thumbnail pixels that moved by more than PIXEL_MOVED."""
+    if not a or len(a) != len(b):
+        return 1.0
+    return sum(1 for x, y in zip(a, b) if abs(x - y) > PIXEL_MOVED) / len(a)
+
+
+def drop_repeats(frames: list[Keyframe], thumbs: list[bytes]) -> tuple[list[Keyframe], bool]:
+    """Drop frames that look the same as the last one kept, and tell whether the
+    video is static (slides, screen recordings). In a static video the scene
+    score misses small changes like a new line of code, so every frame that
+    survives counts as new content there."""
+    if len(thumbs) != len(frames) or len(frames) < 2:
+        return frames, False
+    steps = sorted(changed(a, b) for a, b in zip(thumbs, thumbs[1:]))
+    static = steps[len(steps) // 2] < STATIC_VIDEO
+    kept, last = [frames[0]], thumbs[0]
+    for f, th in zip(frames[1:], thumbs[1:]):
+        if changed(last, th) < DUPLICATE:
+            continue
+        if static:
+            f.new_screen = True
+        kept.append(f)
+        last = th
+    return kept, static
 
 
 def auto_budget(duration: float) -> int:
@@ -157,10 +197,11 @@ def auto_budget(duration: float) -> int:
     return max(12, min(72, round(duration / 15)))
 
 
-def choose_frames(frames: list[Keyframe], budget: int, duration: float) -> list[Keyframe]:
-    """Keep shot changes first (highest scene score), then fill the biggest gaps
-    in time, so a talking head still gets even coverage and a slide deck gets
-    every slide. Frames closer than `min_gap` to a kept one are skipped."""
+def choose_frames(frames: list[Keyframe], budget: int, duration: float, anchors: list[float] = ()) -> list[Keyframe]:
+    """Keep chapter starts first, then shot changes and new screens (highest
+    score first), then fill the biggest gaps in time, so a talking head still
+    gets even coverage and a slide deck gets every slide. Frames closer than
+    `min_gap` to a kept one are skipped."""
     if len(frames) <= budget:
         return list(frames)
     span = max(duration, frames[-1].t - frames[0].t, 1.0)
@@ -170,7 +211,15 @@ def choose_frames(frames: list[Keyframe], budget: int, duration: float) -> list[
     def far_enough(f: Keyframe) -> bool:
         return all(abs(f.t - k.t) >= min_gap for k in kept)
 
-    cuts = sorted((f for f in frames[1:] if f.score >= SCENE_CUT), key=lambda f: -f.score)
+    for a in anchors:
+        f = min(frames, key=lambda f: abs(f.t - a))
+        if len(kept) < budget // 2 and abs(f.t - a) < 5 and far_enough(f):
+            kept.append(f)
+
+    def strength(f: Keyframe) -> float:
+        return max(f.score, 0.3 if f.new_screen else 0.0)
+
+    cuts = sorted((f for f in frames[1:] if strength(f) >= SCENE_CUT), key=lambda f: -strength(f))
     for f in cuts:
         if len(kept) >= int(budget * 0.75):
             break
@@ -273,8 +322,14 @@ class Source:
     chapters: list[dict] = field(default_factory=list)
     video: Path | None = None
     captions: list[Cue] = field(default_factory=list)
-    caption_kind: str = ""  # "captions", "auto-captions", "sidecar" or ""
+    caption_kind: str = ""  # "captions", "auto-captions", "sidecar", "whisper (base)" or ""
     video_offset: float = 0.0  # where the downloaded file starts (zoom downloads only a section)
+    youtube: bool = False
+    audio: Path | None = None  # only fetched when there are no captions to read
+
+    def link(self, t: float, label: str) -> str:
+        """A timestamp that opens the video at that second, where the site supports it."""
+        return f"[{label}](https://youtu.be/{self.id}?t={int(t)})" if self.youtube else label
 
 
 def probe_duration(video: Path) -> float:
@@ -344,6 +399,7 @@ def remote_source(
         upload_date=info.get("upload_date") or "",
         description=info.get("description") or "",
         chapters=info.get("chapters") or [],
+        youtube=(info.get("extractor_key") or "").lower() == "youtube",
     )
 
     def get_captions() -> None:
@@ -377,6 +433,18 @@ def remote_source(
             src.captions = load_captions(existing[0])
             src.caption_kind = "captions" if pool == "subtitles" else "auto-captions"
 
+    def get_audio() -> None:
+        # No captions on the site: fetch the smallest audio stream for speech-to-text.
+        wanted = want_video or args.transcript_only
+        if not wanted or args.no_captions or section or pick_caption_lang(info, args.lang) or not asr_backend():
+            return
+        found = [p for p in work.glob("audio.*") if p.suffix not in (".part", ".ytdl")]
+        if not found:
+            run(ytdlp_base(args) + ["--load-info-json", str(info_path), "-f", "wa/ba/w", "-S", "+size",
+                                    "--no-part", "-o", str(work / "audio.%(ext)s")], timeout=3600)  # fmt: skip
+            found = [p for p in work.glob("audio.*") if p.suffix not in (".part", ".ytdl")]
+        src.audio = found[0] if found else None
+
     def get_video() -> None:
         if not want_video:
             return
@@ -407,8 +475,8 @@ def remote_source(
             raise IngestError("Couldn't download the video: " + explain_ytdlp_failure(res.stderr))
         src.video = found[0]
 
-    with concurrent.futures.ThreadPoolExecutor(2) as pool:
-        for fut in [pool.submit(get_captions), pool.submit(get_video)]:
+    with concurrent.futures.ThreadPoolExecutor(3) as pool:
+        for fut in [pool.submit(get_captions), pool.submit(get_video), pool.submit(get_audio)]:
             fut.result()
     if not src.duration and src.video:
         src.duration = probe_duration(src.video)
@@ -495,6 +563,221 @@ def _read_scores(scores: Path, out: Path) -> list[Keyframe]:
     return [f for f in frames if f.path.exists()]
 
 
+def gray_thumbs(frames: list[Keyframe]) -> list[bytes]:
+    """64x36 grey thumbnails of every frame, from one ffmpeg call over the JPEGs."""
+    if not frames:
+        return []
+    pattern = frames[0].path.parent / "%06d.jpg"
+    res = subprocess.run(
+        [need("ffmpeg", FFMPEG_HINT), "-loglevel", "error", "-i", str(pattern),
+         "-vf", f"scale={THUMB_W}:{THUMB_H},format=gray", "-f", "rawvideo", "-"],
+        capture_output=True, check=False,
+    )  # fmt: skip
+    size = THUMB_W * THUMB_H
+    data = res.stdout if res.returncode == 0 else b""
+    thumbs = [data[i : i + size] for i in range(0, len(data), size)]
+    by_index = {int(p.stem): th for p, th in zip(sorted(pattern.parent.glob("*.jpg")), thumbs)}
+    return [by_index.get(int(f.path.stem), b"") for f in frames]
+
+
+# ------------------------------------------------------------- on-screen text
+
+
+def ocr_available() -> bool:
+    return shutil.which("tesseract") is not None
+
+
+def clean_ocr(tsv: str) -> str:
+    """Rebuild text from tesseract's TSV output, keeping only text it is sure is there.
+
+    Scenery makes tesseract hallucinate short low-confidence "words". Real text
+    always has at least one line read with high confidence, but code lines full of
+    punctuation can score as low as 30 even when they're right. So: a text block
+    counts only if it has a solid line (80+ confidence, 6+ letters or digits), and
+    then every line of that block with 30+ is kept. Indentation comes back from
+    word positions so code keeps its shape."""
+    lines: dict[tuple, list[tuple[int, int, float, str]]] = {}
+    for row in tsv.splitlines()[1:]:
+        cols = row.split("\t")
+        if len(cols) < 12 or not cols[11].strip():
+            continue
+        try:
+            conf, left, width = float(cols[10]), int(cols[6]), int(cols[8])
+        except ValueError:
+            continue
+        lines.setdefault((int(cols[2]), int(cols[3]), int(cols[4])), []).append((left, width, conf, cols[11]))
+
+    def conf(words: list) -> float:
+        return sum(w[2] for w in words) / len(words)
+
+    def alnum(words: list) -> int:
+        return sum(ch.isalnum() for w in words for ch in w[3])
+
+    solid_blocks = {key[0] for key, ws in lines.items() if conf(ws) >= 80 and alnum(ws) >= 6}
+    good = [ws for key, ws in lines.items() if key[0] in solid_blocks and conf(ws) >= 30 and alnum(ws) >= 2]
+    if not good:
+        return ""
+    widths = sorted(w[1] / max(len(w[3]), 1) for ws in good for w in ws)
+    char_w = widths[len(widths) // 2] or 1
+    margin = min(ws[0][0] for ws in good)
+    out = [" " * round((ws[0][0] - margin) / char_w) + " ".join(w[3] for w in ws) for ws in good]
+    text = "\n".join(out).strip("\n")
+    return text if sum(ch.isalnum() for ch in text) >= 10 else ""
+
+
+def read_screens(frames: list[Keyframe], thumbs: list[bytes], lang: str = "eng") -> int:
+    """OCR the kept frames (upscaled 2x, 4 at a time). A frame that looks the same
+    as the last one read reuses its text. Returns how many frames have text."""
+    tess, ffmpeg = shutil.which("tesseract"), need("ffmpeg", FFMPEG_HINT)
+    env = {**os.environ, "OMP_THREAD_LIMIT": "1"}  # parallel tesseracts with OpenMP starve each other
+
+    def one(f: Keyframe) -> None:
+        try:
+            up = subprocess.run(
+                [ffmpeg, "-loglevel", "error", "-i", str(f.path), "-vf", "scale=iw*2:-1,format=gray",
+                 "-f", "image2pipe", "-c:v", "png", "-"],
+                capture_output=True, check=False, timeout=30,
+            )  # fmt: skip
+            res = subprocess.run(
+                [tess, "stdin", "stdout", "-l", lang, "--psm", "3", "tsv"],
+                input=up.stdout, capture_output=True, check=False, timeout=30, env=env,
+            )  # fmt: skip
+        except subprocess.TimeoutExpired:
+            return
+        if res.returncode == 0:
+            f.text = clean_ocr(res.stdout.decode("utf-8", "replace"))
+
+    todo, same_as = [], {}
+    last = None
+    for i, th in enumerate(thumbs if len(thumbs) == len(frames) else [b""] * len(frames)):
+        if last is not None and th and changed(thumbs[last], th) < DUPLICATE:
+            same_as[i] = last
+        else:
+            todo.append(frames[i])
+            last = i
+    with concurrent.futures.ThreadPoolExecutor(4) as pool:
+        list(pool.map(one, todo))
+    for i, src in same_as.items():
+        frames[i].text = frames[src].text
+    return sum(1 for f in frames if f.text)
+
+
+# --------------------------------------------------------------------- speech
+
+
+def asr_backend() -> str | None:
+    """A speech-to-text engine that is already installed, if any."""
+    try:
+        import faster_whisper  # noqa: F401
+
+        return "faster-whisper"
+    except ImportError:
+        pass
+    return "whisper" if shutil.which("whisper") else None
+
+
+ASR_HINT = "No captions and no speech-to-text installed. `pip install faster-whisper` lets yt-ingest transcribe the audio."
+
+
+def extract_audio(video: Path, out: Path) -> Path:
+    wav = out / "audio-16k.wav"
+    if not wav.exists():
+        ffmpeg = need("ffmpeg", FFMPEG_HINT)
+        res = run([ffmpeg, "-loglevel", "error", "-i", str(video), "-vn", "-ac", "1", "-ar", "16000", "-y", str(wav)])
+        if res.returncode != 0:
+            raise IngestError(f"Couldn't extract the audio: {res.stderr.strip()[-300:]}")
+    return wav
+
+
+def transcribe(audio: Path, out: Path, *, model: str, lang: str | None) -> list[Cue]:
+    """Speech to cues with whichever engine is installed. Cached next to the audio."""
+    cache = out / f"whisper-{model}.json"
+    if cache.exists():
+        return [Cue(**c) for c in json.loads(cache.read_text())]
+    backend = asr_backend()
+    cues: list[Cue] = []
+    if backend == "faster-whisper":
+        import wave
+
+        import numpy as np  # faster-whisper depends on numpy
+        from faster_whisper import WhisperModel
+
+        # Hand it samples, not a path: its own decoder (PyAV) breaks on some installs.
+        with wave.open(str(audio)) as w:
+            samples = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(np.float32) / 32768.0
+        segments, _ = WhisperModel(model, device="auto", compute_type="int8").transcribe(samples, language=lang, vad_filter=True)
+        cues = [Cue(round(sg.start, 2), round(sg.end, 2), sg.text.strip()) for sg in segments if sg.text.strip()]
+    elif backend == "whisper":
+        cmd = ["whisper", str(audio), "--model", model, "--output_format", "vtt", "--output_dir", str(out), "--fp16", "False"]
+        if lang:
+            cmd += ["--language", lang]
+        res = run(cmd)
+        vtt = out / (audio.stem + ".vtt")
+        if res.returncode != 0 or not vtt.exists():
+            raise IngestError(f"whisper failed: {res.stderr.strip()[-300:]}")
+        cues = parse_vtt(vtt.read_text(encoding="utf-8"))
+    cache.write_text(json.dumps([c.__dict__ for c in cues]))
+    return cues
+
+
+# --------------------------------------------------------------------- search
+
+_WORD = re.compile(r"[a-z0-9]+")
+_STOP = set(
+    "a an and are as at be but by do does for from how i in is it of on or so that the then this to was we what when where "
+    "which who why with you".split()
+)
+
+
+def _terms(text: str) -> list[str]:
+    return [w for w in _WORD.findall(text.lower()) if w not in _STOP]
+
+
+@dataclass
+class Hit:
+    t: float
+    score: float
+    where: str  # "said" or "on screen"
+    text: str
+
+
+def find_moments(query: str, cues: list[Cue], frames: list[Keyframe], limit: int = 5) -> list[Hit]:
+    """Rank every caption line and every frame's on-screen text against the query.
+    Rarer words count more, a word prefix counts as a match (deploy ~ deployed),
+    words in the lines just before and after count half (a sentence split across
+    two captions still matches), and the exact phrase gets a bonus."""
+    said = [Hit(c.start, 0.0, "said", c.text) for c in cues]
+    shown = [Hit(f.t, 0.0, "on screen", f.text) for f in frames if f.text]
+    docs = said + shown
+    terms = _terms(query)
+    if not terms or not docs:
+        return []
+    toks = [set(_terms(d.text)) for d in docs]
+
+    def has(tokset: set[str], term: str) -> bool:
+        stem = term[:5] if len(term) > 5 else term
+        return term in tokset or any(t.startswith(stem) for t in tokset)
+
+    idf = {t: math.log(1 + len(docs) / (1 + sum(has(ts, t) for ts in toks))) for t in terms}
+    phrase = " ".join(_WORD.findall(query.lower()))
+    for k, (d, ts) in enumerate(zip(docs, toks)):
+        near: set[str] = set()
+        if k < len(said):
+            for n in (k - 1, k + 1):
+                if 0 <= n < len(said):
+                    near |= toks[n]
+        d.score = sum(idf[t] if has(ts, t) else 0.5 * idf[t] if has(near, t) else 0.0 for t in terms)
+        if phrase and phrase in " ".join(_WORD.findall(d.text.lower())):
+            d.score *= 1.5
+    hits: list[Hit] = []
+    for d in sorted((d for d in docs if d.score > 0), key=lambda d: (-d.score, d.t)):
+        if all(abs(d.t - h.t) > 6 for h in hits):
+            hits.append(d)
+        if len(hits) == limit:
+            break
+    return hits
+
+
 def contact_sheets(frames: list[Keyframe], out: Path, *, precise: bool) -> list[Path]:
     """12 frames per image, each labelled with its timestamp."""
     out.mkdir(parents=True, exist_ok=True)
@@ -562,6 +845,7 @@ def write_report(
 ) -> Path:
     precise = zoom is not None
     per = SHEET_COLS * SHEET_ROWS
+    sheet_dir = sheets[0].parent.name if sheets else "sheets"
     lines = [f"# {src.title}", ""]
     meta = [
         m
@@ -576,22 +860,32 @@ def write_report(
             "",
         ]
     else:
+        kind = "slides or a screen recording" if stats.get("static") else "camera footage"
+        n = stats.get("dupes", 0)
+        dupes = f", {n} repeat{'s' if n != 1 else ''} dropped" if n else ""
+        speech = src.caption_kind or ("none. " + ASR_HINT if not asr_backend() else "none")
         lines += [
-            f"**{len(frames)} moments** picked from {stats['scanned']} keyframes "
-            f"({stats['cuts']} shot changes). Captions: {src.caption_kind or 'none'}.",
+            f"**{len(frames)} moments** picked from {stats['scanned']} keyframes ({stats['cuts']} shot changes{dupes}).",
+            f"Looks like {kind}. Speech: {speech}. "
+            + (
+                f"Text on screen read on {stats['ocr']} frame{'s' if stats['ocr'] != 1 else ''}."
+                if "ocr" in stats
+                else "Text on screen: not read (no tesseract)."
+            ),
             "",
         ]
     lines += [
-        "How to read this: open the sheets in `sheets/` first (12 frames each, timestamp in the top-left corner,",
+        f"How to read this: open the sheets in `{sheet_dir}/` first (12 frames each, timestamp in the top-left corner,",
         "left to right, top to bottom). The timeline below pairs each frame with what is said until the next one.",
-        "For frame-by-frame detail on any range, run yt-ingest again with `--from` and `--to`.",
+        'For frame-by-frame detail on any range, run yt-ingest again with `--from` and `--to`, or `--find "words"`',
+        "to jump to where something is said or shown.",
         "",
     ]
     if sheets:
         lines += ["## Sheets", ""]
         for n, s in enumerate(sheets):
             group = frames[n * per : (n + 1) * per]
-            lines.append(f"- `sheets/{s.name}`: {fmt_time(group[0].t, precise)} to {fmt_time(group[-1].t, precise)}")
+            lines.append(f"- `{s.parent.name}/{s.name}`: {fmt_time(group[0].t, precise)} to {fmt_time(group[-1].t, precise)}")
         lines.append("")
     if src.description and not zoom:
         desc = src.description.strip()
@@ -601,6 +895,7 @@ def write_report(
     lines += ["## Timeline", ""]
     chapter_at = _chapter_lookup(src.chapters)
     last_chapter = None
+    last_text = ""
     for i, f in enumerate(frames):
         end = frames[i + 1].t if i + 1 < len(frames) else (zoom[1] if zoom else max(src.duration, f.t) + 1)
         chapter = chapter_at(f.t)
@@ -608,19 +903,25 @@ def write_report(
             lines += [f"### Chapter: {chapter}", ""]
             last_chapter = chapter
         sheet_no, cell = divmod(i, per)
-        tag = " · new shot" if f.score >= SCENE_CUT and not zoom else ""
-        lines.append(f"**[{fmt_time(f.t, precise)}]** `frames/{f.path.name}` (sheet {sheet_no + 1}, #{cell + 1}){tag}")
+        tag = ""
+        if not zoom and i:
+            tag = " · new on screen" if f.new_screen else " · new shot" if f.score >= SCENE_CUT else ""
+        stamp = src.link(f.t, fmt_time(f.t, precise))
+        lines.append(f"**[{stamp}]** `{f.path.parent.name}/{f.path.name}` (sheet {sheet_no + 1}, #{cell + 1}){tag}")
         # The first frame also owns anything said before it.
         said = text_between(src.captions, f.t if (i or zoom) else float("-inf"), end)
         if said:
             lines.append(f"> {said}")
+        if f.text and difflib.SequenceMatcher(None, f.text, last_text).ratio() < 0.85:
+            lines += ["", "On screen:", "```text", f.text, "```"]
+            last_text = f.text
         lines.append("")
     if src.captions and not frames:
         lines += ["(No frames: transcript only. See `transcript.md`.)", ""]
     lines += ["---", f"yt-ingest {VERSION} · " + " · ".join(f"{k} {v}" for k, v in stats["timings"].items())]
     report = out / ("watch.md" if not zoom else f"zoom-{_stamp(zoom[0])}-{_stamp(zoom[1])}.md")
     report.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    if src.captions:
+    if src.captions and not zoom:
         (out / "transcript.md").write_text(_transcript(src), encoding="utf-8")
     return report
 
@@ -662,6 +963,8 @@ class Result:
     source: Source
     frames: list[Keyframe]
     sheets: list[Path]
+    hits: list[Hit] = field(default_factory=list)
+    zoom: Result | None = None
 
 
 def ingest(args: argparse.Namespace) -> Result:
@@ -723,6 +1026,24 @@ def ingest(args: argparse.Namespace) -> Result:
                 src.video_offset = section[0]
         t = lap("download", t)
 
+    if not src.captions and not args.no_captions and not zoom and asr_backend():
+        audio = src.audio or (src.video if is_file else None)
+        if audio:
+            try:
+                wav = extract_audio(audio, work)
+                src.captions = transcribe(wav, work, model=args.whisper_model, lang=args.lang)
+                src.caption_kind = f"whisper ({args.whisper_model}, transcribed here)" if src.captions else ""
+                if not src.captions:
+                    src.caption_kind = "none (whisper heard no speech: music or silence)"
+            except Exception as e:  # speech is a bonus: never lose the frames over it
+                print(f"yt-ingest: speech-to-text failed, continuing without it ({type(e).__name__}: {e})", file=sys.stderr)
+            t = lap("speech", t)
+    elif zoom and not src.captions:
+        cached = sorted(work.glob("whisper-*.json"))
+        if cached:
+            src.captions = [Cue(**c) for c in json.loads(cached[0].read_text())]
+            src.caption_kind = "whisper"
+
     frames: list[Keyframe] = []
     sheets: list[Path] = []
     stats: dict = {"timings": timings, "scanned": 0, "cuts": 0, "every": 0.0}
@@ -749,10 +1070,17 @@ def ingest(args: argparse.Namespace) -> Result:
                 frames = scan_dense(src.video, tmp, width=width, fps=0.5)
             stats["scanned"] = len(frames)
             stats["cuts"] = sum(1 for f in frames[1:] if f.score >= SCENE_CUT)
-            frames = choose_frames(frames, args.frames or auto_budget(src.duration), src.duration)
+            unique, stats["static"] = drop_repeats(frames, gray_thumbs(frames))
+            stats["dupes"] = len(frames) - len(unique)
+            anchors = [float(c.get("start_time", 0)) for c in src.chapters]
+            frames = choose_frames(unique, args.frames or auto_budget(src.duration), src.duration, anchors)
         t = lap("frames", t)
+        thumbs = gray_thumbs(frames)
         frames = _keep(frames, work / ("frames" if not zoom else f"zoom-{_stamp(zoom[0])}-{_stamp(zoom[1])}"), precise=bool(zoom))
         shutil.rmtree(tmp, ignore_errors=True)
+        if not args.no_ocr and ocr_available():
+            stats["ocr"] = read_screens(frames, thumbs, args.ocr_lang)
+            t = lap("screen text", t)
         sheets_dir = work / ("sheets" if not zoom else f"zoom-{_stamp(zoom[0])}-{_stamp(zoom[1])}-sheets")
         if not args.no_sheets:
             shutil.rmtree(sheets_dir, ignore_errors=True)
@@ -761,10 +1089,35 @@ def ingest(args: argparse.Namespace) -> Result:
 
     timings["total"] = f"{time.perf_counter() - t0:.1f}s"
     report = write_report(src, frames, sheets, work, zoom=zoom, stats=stats)
+    result = Result(report, src, frames, sheets)
+    if args.find and not zoom:
+        result.hits = find_moments(args.find, src.captions, frames)
+        if result.hits:
+            best = result.hits[0].t
+            zoom_in = {"find": None, "start": max(0.0, best - 2), "end": best + 12, "frames": None}
+            sub = argparse.Namespace(**{**vars(args), **zoom_in})
+            result.zoom = ingest(sub)
+        write_find(result, args.find, work)
     if args.clean and not is_file:
         for p in work.glob("video-*"):
             p.unlink(missing_ok=True)
-    return Result(report, src, frames, sheets)
+    return result
+
+
+def write_find(res: Result, query: str, work: Path) -> Path:
+    lines = [f"# Find: {query}", ""]
+    if not res.hits:
+        lines += ["Nothing said or shown matches. Read `watch.md` and look at the sheets instead.", ""]
+    else:
+        zoom = res.zoom.report.name if res.zoom else ""
+        lines += [f"Best match zoomed in frame by frame: `{zoom}` (and its sheets).", "", "## Matches", ""]
+        for h in res.hits:
+            snippet = re.sub(r"\s+", " ", h.text)[:240]
+            lines.append(f"- **{res.source.link(h.t, fmt_time(h.t))}** ({h.where}, score {h.score:.1f}): {snippet}")
+        lines.append("")
+    path = work / f"find-{slug(query.lower())[:40]}.md"
+    path.write_text("\n".join(lines), encoding="utf-8")
+    return path
 
 
 def _with_captions(src: Source, work: Path) -> Source:
@@ -782,7 +1135,7 @@ def _keep(frames: list[Keyframe], dest: Path, *, precise: bool) -> list[Keyframe
     for i, f in enumerate(frames, start=1):
         name = f"{i:03d}_{_stamp(f.t) if precise else fmt_time(f.t).replace(':', '-')}.jpg"
         f.path.replace(dest / name)
-        kept.append(Keyframe(f.t, f.score, dest / name))
+        kept.append(dataclasses.replace(f, path=dest / name))
     return kept
 
 
@@ -792,6 +1145,7 @@ def build_parser() -> argparse.ArgumentParser:
         description="Watch a video the fast way: keyframes, contact sheets and captions in one markdown file.",
     )
     p.add_argument("source", help="a YouTube (or any yt-dlp supported) URL, or a local video file")
+    p.add_argument("--find", metavar="WORDS", help="find where this is said or shown, then zoom in on the best match")
     p.add_argument("--from", dest="start", type=parse_time, help="zoom: start of the range (90, 1:30, 1:02:03)")
     p.add_argument("--to", dest="end", type=parse_time, help="zoom: end of the range")
     p.add_argument("--fps", type=float, help="zoom: frames per second to decode (default: ~36 frames over the range, max 10/s)")
@@ -802,6 +1156,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--transcript-only", action="store_true", help="captions and metadata only, no video download")
     p.add_argument("--no-captions", action="store_true", help="skip captions")
     p.add_argument("--no-sheets", action="store_true", help="skip contact sheets, keep single frames only")
+    p.add_argument("--no-ocr", action="store_true", help="don't read text on screen (it runs when tesseract is installed)")
+    p.add_argument("--ocr-lang", default="eng", help="tesseract language(s) for on-screen text, like eng+deu (default: eng)")
+    p.add_argument("--whisper-model", default="base", help="speech-to-text model when there are no captions (default: base)")
     p.add_argument(
         "--cookies-from-browser", metavar="BROWSER", help="use a logged-in browser's cookies (chrome, firefox, safari, edge…)"
     )
@@ -825,7 +1182,15 @@ def main(argv: list[str] | None = None) -> int:
     if res.sheets:
         print(f"Then look at {len(res.sheets)} sheet(s): " + ", ".join(str(s) for s in res.sheets))
     dur = fmt_time(res.source.duration) if res.source.duration else "?"
-    print(f"{len(res.frames)} frames · captions: {res.source.caption_kind or 'none'} · {dur} of video")
+    print(f"{len(res.frames)} frames · speech: {res.source.caption_kind or 'none'} · {dur} of video")
+    if args.find:
+        if not res.hits:
+            print(f"Nothing said or shown matches {args.find!r}.")
+        for h in res.hits[:3]:
+            print(f"  {fmt_time(h.t):>8}  {h.where:<9}  {re.sub(chr(92) + 's+', ' ', h.text)[:90]}")
+        if res.zoom:
+            print(f"Best match, frame by frame: {res.zoom.report}")
+            print("  sheets: " + ", ".join(str(s) for s in res.zoom.sheets))
     return 0
 
 

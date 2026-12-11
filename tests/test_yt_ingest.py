@@ -109,6 +109,81 @@ class ChooseFramesTests(unittest.TestCase):
         self.assertEqual(yi.auto_budget(4 * 3600), 72)
 
 
+def tsv(rows):
+    """Tesseract TSV: (block, line, left, width, conf, text) per word."""
+    head = "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext"
+    body = [f"5\t1\t{b}\t1\t{ln}\t{i}\t{left}\t0\t{w}\t20\t{c}\t{t}" for i, (b, ln, left, w, c, t) in enumerate(rows)]
+    return "\n".join([head, *body])
+
+
+class ScreenTextTests(unittest.TestCase):
+    def test_code_keeps_weak_lines_and_indentation_next_to_a_solid_one(self):
+        out = yi.clean_ocr(
+            tsv([
+                (1, 1, 100, 60, 93, "def"), (1, 1, 180, 200, 95, "put(key,"), (1, 1, 400, 120, 95, "value):"),
+                (1, 2, 180, 380, 38, "log.write(line)"),
+                (1, 3, 180, 260, 94, "kv[key] = value"),
+            ])
+        )  # fmt: skip
+        self.assertEqual(out.splitlines()[0], "def put(key, value):")
+        self.assertIn("log.write(line)", out)
+        self.assertTrue(out.splitlines()[1].startswith("   "), out)  # indented under def
+
+    def test_scenery_noise_is_dropped(self):
+        noise = tsv([(1, 1, 10, 40, 41, "PO"), (1, 1, 60, 40, 38, "AS"), (2, 1, 10, 60, 85, "(he"), (3, 1, 0, 50, 37, "See")])
+        self.assertEqual(yi.clean_ocr(noise), "")
+
+
+class RepeatTests(unittest.TestCase):
+    def test_static_video_drops_repeats_and_marks_new_screens(self):
+        blank, slide2 = bytes(100), bytes([0] * 97 + [255] * 3)  # 3 % of pixels change
+        frames = [kf(t) for t in range(6)]
+        thumbs = [blank, blank, blank, slide2, slide2, slide2]
+        kept, static = yi.drop_repeats(frames, thumbs)
+        self.assertTrue(static)
+        self.assertEqual([f.t for f in kept], [0, 3])
+        self.assertTrue(kept[1].new_screen)
+
+    def test_moving_footage_is_not_static(self):
+        thumbs = [bytes([i * 40 % 256] * 100) for i in range(5)]
+        kept, static = yi.drop_repeats([kf(t) for t in range(5)], thumbs)
+        self.assertFalse(static)
+        self.assertEqual(len(kept), 5)
+
+    def test_chapter_starts_are_kept(self):
+        frames = [kf(t) for t in range(0, 600, 2)]
+        picked = yi.choose_frames(frames, 12, 600, anchors=[0, 137, 401])
+        self.assertIn(136, [f.t for f in picked])
+        self.assertIn(400, [f.t for f in picked])
+
+
+class FindTests(unittest.TestCase):
+    cues = [
+        yi.Cue(0.0, 4.7, "Welcome to this short talk about building a tiny key value store in Python."),
+        yi.Cue(8.0, 13.9, "First we write every change to an append only log, so nothing is lost if the process crashes."),
+        yi.Cue(16.0, 20.1, "Then we call Fsync before we tell the client the right succeeded."),
+        yi.Cue(24.0, 28.2, "Finally we deploy it with a single Docker command and run the benchmark."),
+    ]
+
+    def test_best_match_is_the_sentence_not_the_one_before(self):
+        hits = yi.find_moments("fsync before the write", self.cues, [])
+        self.assertEqual(hits[0].t, 16.0)
+
+    def test_on_screen_text_is_searched_and_prefixes_match(self):
+        frames = [yi.Keyframe(24.0, 0, Path("x.jpg"), text="$ docker run -p 7070:7070 tinykv")]
+        hits = yi.find_moments("tinykv", self.cues, frames)
+        self.assertEqual((hits[0].t, hits[0].where), (24.0, "on screen"))
+        self.assertEqual(yi.find_moments("deployed", self.cues, frames)[0].t, 24.0)  # deploy ~ deployed
+
+    def test_no_match(self):
+        self.assertEqual(yi.find_moments("kubernetes", self.cues, []), [])
+
+    def test_youtube_links(self):
+        src = yi.Source(id="abc123", title="t", url="u", duration=60, youtube=True)
+        self.assertEqual(src.link(245.7, "4:05"), "[4:05](https://youtu.be/abc123?t=245)")
+        self.assertEqual(yi.Source(id="x", title="t", url=None, duration=1).link(5, "0:05"), "0:05")
+
+
 @unittest.skipUnless(HAVE_FFMPEG, "needs ffmpeg")
 class EndToEndTests(unittest.TestCase):
     """Builds a 17 s video with two hard cuts and a caption file, then watches it."""
@@ -183,6 +258,50 @@ class EndToEndTests(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
         self.assertIn("Not a file and not a URL", r.stderr)
         self.assertNotIn("Traceback", r.stderr)
+
+
+@unittest.skipUnless(HAVE_FFMPEG, "needs ffmpeg")
+class SlidesEndToEndTests(unittest.TestCase):
+    """Three code slides, 6 s each: repeats dropped, each slide kept, text read."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = Path(tempfile.mkdtemp())
+        slides = ["def put(key, value):", "def put(key, value):\n    os.fsync(fd)", "docker run tinykv"]
+        parts = []
+        for i, text in enumerate(slides):
+            (cls.tmp / f"s{i}.txt").write_text(text)
+            part = cls.tmp / f"p{i}.mp4"
+            subprocess.run(
+                ["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=0x1e2229:s=1280x720:d=6:r=25", "-vf",
+                 f"drawtext=textfile={cls.tmp / f's{i}.txt'}:x=80:y=120:fontsize=44:fontcolor=white", "-g", "50",
+                 "-pix_fmt", "yuv420p", "-y", str(part)],
+                check=True,
+            )  # fmt: skip
+            parts.append(part)
+        (cls.tmp / "list.txt").write_text("".join(f"file '{p}'\n" for p in parts))
+        cls.video = cls.tmp / "slides.mp4"
+        subprocess.run(
+            ["ffmpeg", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(cls.tmp / "list.txt"), "-c", "copy",
+             "-y", str(cls.video)],
+            check=True,
+        )  # fmt: skip
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def test_one_frame_per_slide(self):
+        args = yi.build_parser().parse_args([str(self.video), "--out", str(self.tmp / "out"), "--no-captions"])
+        res = yi.ingest(args)
+        self.assertEqual([round(f.t) for f in res.frames], [0, 6, 12])
+        md = res.report.read_text()
+        self.assertIn("Looks like slides", md)
+        self.assertEqual(md.count("new on screen"), 2)
+        if yi.ocr_available():
+            self.assertIn("fsync", md)
+            hits = yi.find_moments("fsync", [], res.frames)
+            self.assertEqual(round(hits[0].t), 6)
 
 
 class FailureMessageTests(unittest.TestCase):
