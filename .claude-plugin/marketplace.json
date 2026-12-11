@@ -1,0 +1,15 @@
+{
+  "name": "yt-ingest",
+  "owner": { "name": "Gaurav Karthik" },
+  "metadata": {
+    "description": "yt-ingest: let your agent watch any video in seconds."
+  },
+  "plugins": [
+    {
+      "name": "yt-ingest",
+      "source": "./",
+      "description": "Watch a video in seconds: keyframes, contact sheets, captions and frame-by-frame zoom.",
+      "category": "productivity"
+    }
+  ]
+}
