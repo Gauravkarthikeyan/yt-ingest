@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>yt-ingest: let your agent watch the video</title>
+<meta name="description" content="An agent skill that watches a YouTube video in seconds: keyframes, timestamped contact sheets and captions in one markdown file, with frame-by-frame zoom.">
+<meta property="og:title" content="yt-ingest: let your agent watch the video">
+<meta property="og:description" content="Keyframes, contact sheets and captions in one markdown file. A 10-minute film in 7.5 seconds.">
+<meta property="og:image" content="https://gauravkarthikeyan.github.io/yt-ingest/sheet.jpg">
+<link rel="icon" href="icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --paper: #e9ebe6;
+  --paper-2: #dfe2dc;
+  --ink: #1a1d1f;
+  --ink-2: #4a5053;
+  --rule: #b9bdb6;
+  --pencil: #c4232c;
+  --code-bg: #1a1d1f;
+  --code-ink: #e9ebe6;
+  --measure: 68ch;
+  --gutter: clamp(16px, 4vw, 48px);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #15181a;
+    --paper-2: #1d2124;
+    --ink: #e4e6e1;
+    --ink-2: #a3a9a5;
+    --rule: #3a4043;
+    --pencil: #ff5a5f;
+    --code-bg: #0e1012;
+    --code-ink: #e4e6e1;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 17px/1.55 "Archivo", system-ui, sans-serif;
+  font-variation-settings: "wdth" 100;
+}
+a { color: inherit; text-underline-offset: 3px; }
+a:hover { color: var(--pencil); }
+:focus-visible { outline: 2px solid var(--pencil); outline-offset: 3px; }
+code, pre, kbd { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 0.86em; }
+.wrap { max-width: 1180px; margin: 0 auto; padding: 0 var(--gutter); }
+
+header.top {
+  display: flex; justify-content: space-between; align-items: baseline;
+  padding-top: 22px; padding-bottom: 22px;
+}
+.mark { font-weight: 800; font-variation-settings: "wdth" 70; font-size: 22px; text-decoration: none; letter-spacing: 0.01em; }
+nav a { margin-left: 22px; font-size: 15px; }
+
+.hero { padding-top: clamp(24px, 6vw, 72px); }
+h1 {
+  margin: 0;
+  font-weight: 800;
+  font-variation-settings: "wdth" 62;
+  font-size: clamp(56px, 11vw, 148px);
+  line-height: 0.88;
+  letter-spacing: -0.01em;
+  max-width: 11ch;
+}
+.lede { max-width: 54ch; font-size: clamp(18px, 2.1vw, 21px); margin: 28px 0 30px; color: var(--ink-2); }
+.lede strong { color: var(--ink); font-weight: 600; }
+
+.cmd {
+  display: inline-flex; align-items: stretch; max-width: 100%;
+  background: var(--code-bg); color: var(--code-ink); border-radius: 6px; overflow: hidden;
+}
+.cmd code { padding: 14px 16px; white-space: nowrap; overflow-x: auto; font-size: 15px; }
+.cmd code::before { content: "$ "; opacity: 0.45; }
+.cmd button {
+  border: 0; border-left: 1px solid #3a4043; background: transparent; color: inherit;
+  font: 600 14px "Archivo", sans-serif; padding: 0 16px; cursor: pointer; min-width: 74px;
+}
+.cmd button:hover { background: #2a2f32; }
+.alt { margin: 12px 0 0; font-size: 15px; color: var(--ink-2); }
+
+.proof { margin: clamp(40px, 7vw, 80px) 0 0; position: relative; }
+.proof-img { position: relative; }
+.proof img { display: block; width: 100%; height: auto; border-radius: 2px; }
+.proof svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.proof svg path {
+  fill: none; stroke: var(--pencil); stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; opacity: 0.92;
+  stroke-dasharray: 1400; stroke-dashoffset: 1400;
+  animation: draw 0.55s cubic-bezier(.6,.1,.3,1) forwards;
+}
+@keyframes draw { to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .proof svg path { animation: none; stroke-dashoffset: 0; } }
+figcaption { font-size: 14px; color: var(--ink-2); margin-top: 10px; max-width: var(--measure); }
+
+main > section.wrap { margin-top: clamp(72px, 11vw, 136px); }
+h2 {
+  margin: 0 0 18px;
+  font-weight: 800;
+  font-variation-settings: "wdth" 68;
+  font-size: clamp(34px, 5vw, 56px);
+  line-height: 0.98;
+  max-width: 18ch;
+}
+.prose { max-width: var(--measure); }
+.prose p { margin: 0 0 16px; }
+
+/* scrubber */
+.scrub { margin-top: 34px; display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 28px; align-items: start; }
+.chart { position: relative; height: 220px; border-bottom: 1px solid var(--ink); cursor: crosshair; touch-action: none; }
+.chart .bar { position: absolute; bottom: 0; width: 3px; margin-left: -1px; background: var(--rule); }
+.chart .bar.kept { background: var(--ink); }
+.chart .bar.cut.kept { background: var(--pencil); }
+.chart .line { position: absolute; z-index: 1; left: 0; right: 0; border-top: 1px dashed var(--ink-2); }
+.chart .line span { position: absolute; left: 0; top: -21px; background: var(--paper); padding-right: 6px; font-size: 13px; color: var(--ink-2); }
+.chart .head { position: absolute; top: -6px; bottom: -6px; width: 0; border-left: 2px solid var(--pencil); pointer-events: none; }
+.axis { display: flex; justify-content: space-between; font-size: 13px; color: var(--ink-2); margin-top: 6px; font-variant-numeric: tabular-nums; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 20px; font-size: 14px; color: var(--ink-2); margin-top: 16px; }
+.legend i { display: inline-block; width: 10px; height: 10px; margin-right: 7px; vertical-align: -1px; }
+.scrub input[type=range] { width: 100%; margin: 14px 0 0; accent-color: var(--pencil); }
+.preview img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; background: var(--paper-2); }
+.preview dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 12px 0 0; font-size: 15px; font-variant-numeric: tabular-nums; }
+.preview dt { color: var(--ink-2); }
+.preview dd { margin: 0; }
+.verdict.kept { color: var(--pencil); font-weight: 600; }
+
+/* steps */
+ol.steps { list-style: none; padding: 0; margin: 34px 0 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; border-top: 1px solid var(--ink); }
+ol.steps li { padding: 18px 22px 0 0; counter-increment: step; }
+ol.steps li + li { padding-left: 22px; border-left: 1px solid var(--rule); }
+ol.steps li::before { content: counter(step); display: block; font-weight: 800; font-variation-settings: "wdth" 62; font-size: 44px; line-height: 1; color: var(--pencil); margin-bottom: 10px; }
+ol.steps h3 { margin: 0 0 8px; font-size: 19px; font-weight: 700; }
+ol.steps p { margin: 0; font-size: 15.5px; color: var(--ink-2); }
+.zoomline { margin-top: 30px; max-width: var(--measure); }
+
+/* numbers */
+table { border-collapse: collapse; width: 100%; max-width: 640px; margin-top: 26px; font-variant-numeric: tabular-nums; }
+td { padding: 10px 0; border-bottom: 1px solid var(--rule); vertical-align: baseline; }
+td:last-child { text-align: right; padding-left: 20px; white-space: nowrap; }
+tr.total td { border-bottom: 2px solid var(--ink); font-weight: 700; }
+.big { font-weight: 800; font-variation-settings: "wdth" 62; font-size: clamp(72px, 13vw, 160px); line-height: 0.85; color: var(--pencil); }
+.numbers { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px; align-items: end; }
+
+/* install */
+.install { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; margin-top: 30px; }
+.install h3 { margin: 0 0 6px; font-size: 18px; }
+.install p { margin: 0 0 12px; font-size: 15px; color: var(--ink-2); }
+pre { margin: 0; background: var(--code-bg); color: var(--code-ink); padding: 14px 16px; border-radius: 6px; overflow-x: auto; line-height: 1.6; }
+
+.limits { padding-left: 1.1em; max-width: var(--measure); }
+.limits li { margin-bottom: 10px; }
+
+footer { margin-top: clamp(64px, 10vw, 120px); padding: 26px 0 40px; border-top: 1px solid var(--rule); font-size: 14px; color: var(--ink-2); display: flex; flex-wrap: wrap; gap: 8px 28px; justify-content: space-between; }
+
+@media (max-width: 900px) {
+  .scrub { grid-template-columns: 1fr; }
+  ol.steps { grid-template-columns: 1fr 1fr; }
+  ol.steps li:nth-child(3) { padding-left: 0; border-left: 0; }
+  ol.steps li { padding-bottom: 22px; }
+  .install, .numbers { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 560px) {
+  body { font-size: 16px; }
+  ol.steps { grid-template-columns: 1fr; }
+  ol.steps li, ol.steps li + li { padding-left: 0; border-left: 0; }
+  .chart { height: 160px; }
+  nav a:first-child { display: none; }
+  .cmd { display: flex; }
+}
+</style>
+</head>
+<body>
+<header class="wrap top">
+  <a class="mark" href="./">yt-ingest</a>
+  <nav><a href="#how">How it works</a><a href="#install">Install</a><a href="https://github.com/Gauravkarthikeyan/yt-ingest">GitHub</a></nav>
+</header>
+
+<main>
+<div class="wrap hero">
+  <h1>Let your agent watch the video.</h1>
+  <p class="lede">Transcripts miss everything on screen: the slide, the code, the bug, the goal. yt-ingest gives your coding agent the moments where the picture changes, as timestamped contact sheets with the captions lined up underneath. <strong>A 10-minute film takes 7.5 seconds.</strong></p>
+  <div class="cmd"><code id="cmd">npx skills add Gauravkarthikeyan/yt-ingest</code><button type="button" data-copy="cmd">Copy</button></div>
+  <p class="alt">Works in Claude Code, Codex, Cursor, Gemini CLI and anything else that reads Agent Skills. Needs python3 and ffmpeg.</p>
+
+  <figure class="proof">
+    <div class="proof-img">
+      <img src="sheet.jpg" width="1600" height="675" alt="Twelve frames from Big Buck Bunny between 3:24 and 6:12, each with its timestamp; six of them circled in red pencil">
+      <svg viewBox="0 0 1600 675" aria-hidden="true" id="marks"></svg>
+    </div>
+    <figcaption>Sheet 2 of 4 that yt-ingest made for Big Buck Bunny (9:56). Circled frames were kept because the shot changed; the others fill the gaps in time. This image is what your agent looks at.</figcaption>
+  </figure>
+</div>
+
+<section class="wrap" aria-labelledby="scrub-h">
+  <h2 id="scrub-h">143 keyframes. 40 make the cut.</h2>
+  <div class="prose">
+    <p>Video files keep a full picture only every few seconds and store the rest as differences. yt-ingest decodes just those keyframes, scores how much each one changed, and keeps the shot changes plus enough frames to cover every stretch of time. Below is the real scan of Big Buck Bunny. Drag across it.</p>
+  </div>
+  <div class="scrub">
+    <div>
+      <div class="chart" id="chart" aria-hidden="true">
+        <div class="line" id="cutline"><span>shot change</span></div>
+        <div class="head" id="head"></div>
+      </div>
+      <div class="axis"><span>0:00</span><span>2:30</span><span>5:00</span><span>7:30</span><span>9:56</span></div>
+      <label for="pos" class="legend" style="margin-top:4px">Keyframe position</label>
+      <input id="pos" type="range" min="0" max="142" value="61">
+      <div class="legend">
+        <span><i style="background:var(--pencil)"></i>kept, shot change</span>
+        <span><i style="background:var(--ink)"></i>kept, fills a gap</span>
+        <span><i style="background:var(--rule)"></i>skipped</span>
+      </div>
+    </div>
+    <div class="preview" aria-live="polite">
+      <img id="pimg" src="frames/061.jpg" width="320" height="180" alt="">
+      <dl>
+        <dt>Time</dt><dd id="pt">0:00</dd>
+        <dt>Scene score</dt><dd id="ps">0</dd>
+        <dt>Verdict</dt><dd id="pv" class="verdict">skipped</dd>
+      </dl>
+    </div>
+  </div>
+</section>
+
+<section class="wrap" id="how" aria-labelledby="how-h">
+  <h2 id="how-h">What happens when you paste a link</h2>
+  <ol class="steps">
+    <li><h3>Fetch less</h3><p>yt-dlp pulls the smallest 360p video-only stream over 8 connections while the captions download next to it.</p></li>
+    <li><h3>Decode almost nothing</h3><p>One ffmpeg pass with <code>-skip_frame nokey</code> decodes keyframes only and prints a scene score for each.</p></li>
+    <li><h3>Pick like an editor</h3><p>Shot changes first, strongest first. Then the widest gaps in time get filled, about one frame per 15 seconds.</p></li>
+    <li><h3>Write for a model</h3><p>Twelve frames to a sheet with timestamps burned in, and <code>watch.md</code> pairing each frame with what is said.</p></li>
+  </ol>
+  <p class="zoomline">When a moment needs a closer look, the agent runs <code>--from 5:30 --to 5:40</code> and gets every frame of that range, up to ten per second, from the file it already has. That took 1.9 seconds for the ten seconds on this page.</p>
+</section>
+
+<section class="wrap" aria-labelledby="num-h">
+  <div class="numbers">
+    <div>
+      <h2 id="num-h">The whole film, start to finish</h2>
+      <table>
+        <tr><td>Metadata lookup</td><td>0.9 s</td></tr>
+        <tr><td>Download, 62 MB</td><td>4.6 s</td></tr>
+        <tr><td>Keyframe scan and scene scores</td><td>1.2 s</td></tr>
+        <tr><td>Four contact sheets</td><td>0.9 s</td></tr>
+        <tr class="total"><td>Total</td><td>7.5 s</td></tr>
+      </table>
+    </div>
+    <div>
+      <div class="big">3.4×</div>
+      <p class="prose">faster scanning than decoding every frame of the same file (1.05 s against 3.6 s on 4 cores), and the gap grows with resolution. Four sheets cost an agent about 5,500 image tokens; the same 40 frames sent one by one would cost about 12,300.</p>
+    </div>
+  </div>
+</section>
+
+<section class="wrap" id="install" aria-labelledby="inst-h">
+  <h2 id="inst-h">Install</h2>
+  <div class="install">
+    <div>
+      <h3>Any agent</h3>
+      <p>The skills CLI installs into Claude Code, Codex, Cursor, Gemini CLI, OpenCode and more.</p>
+      <pre><code>npx skills add Gauravkarthikeyan/yt-ingest</code></pre>
+    </div>
+    <div>
+      <h3>Claude Code plugin</h3>
+      <p>Same skill, updated through <code>/plugin</code>.</p>
+      <pre><code>/plugin marketplace add Gauravkarthikeyan/yt-ingest
+/plugin install yt-ingest@yt-ingest</code></pre>
+    </div>
+    <div>
+      <h3>Plain CLI</h3>
+      <p>One Python file, standard library only.</p>
+      <pre><code>python3 yt_ingest.py URL
+python3 yt_ingest.py talk.mp4</code></pre>
+    </div>
+  </div>
+  <p class="alt" style="margin-top:22px">You also need ffmpeg, and yt-dlp for URLs: <code>brew install ffmpeg yt-dlp</code>. With <a href="https://docs.astral.sh/uv/">uv</a> installed, yt-dlp runs through <code>uvx</code> on its own.</p>
+</section>
+
+<section class="wrap" aria-labelledby="lim-h">
+  <h2 id="lim-h">What it can't do yet</h2>
+  <ul class="limits">
+    <li>YouTube blocks many cloud servers with a bot check. On your own machine it works; elsewhere, pass <code>--cookies-from-browser</code> or a downloaded file.</li>
+    <li>Videos without captions get frames only. A Whisper fallback is next on the roadmap.</li>
+    <li>It skims. A two-second event inside a long static shot can fall between frames, which is why the skill tells the agent to zoom.</li>
+    <li>Music, sound effects and tone of voice don't reach the agent.</li>
+  </ul>
+</section>
+</main>
+
+<footer class="wrap">
+  <span>Made by <a href="https://github.com/Gauravkarthikeyan">Gaurav Karthik</a>. MIT licensed.</span>
+  <span>Big Buck Bunny © Blender Foundation, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.</span>
+</footer>
+
+<script>
+(() => {
+  // Grease-pencil circles around the shot changes on the hero sheet (cells are 400 x 225).
+  const cuts = [5, 6, 8, 9, 10, 11];
+  const svg = document.getElementById("marks");
+  const ns = "http://www.w3.org/2000/svg";
+  cuts.forEach((cell, n) => {
+    const cx = (cell % 4) * 400 + 200, cy = Math.floor(cell / 4) * 225 + 112;
+    const rx = 178 + (n % 3) * 6, ry = 96 + (n % 2) * 6, tilt = (n % 2 ? -1 : 1) * 0.06;
+    let d = "";
+    for (let i = 0; i <= 44; i++) {
+      const a = -1.9 + (i / 40) * Math.PI * 2;
+      const wob = 1 + 0.035 * Math.sin(i * 1.7 + n);
+      const x = cx + Math.cos(a + tilt) * rx * wob, y = cy + Math.sin(a) * ry * wob;
+      d += (i ? "L" : "M") + x.toFixed(1) + " " + y.toFixed(1);
+    }
+    const p = document.createElementNS(ns, "path");
+    p.setAttribute("d", d);
+    p.style.animationDelay = (0.5 + n * 0.32) + "s";
+    svg.appendChild(p);
+  });
+
+  document.querySelectorAll("[data-copy]").forEach(btn => btn.addEventListener("click", async () => {
+    const text = document.getElementById(btn.dataset.copy).textContent;
+    try { await navigator.clipboard.writeText(text); btn.textContent = "Copied"; }
+    catch { btn.textContent = "Select it"; }
+    setTimeout(() => (btn.textContent = "Copy"), 1600);
+  }));
+
+  const fmt = t => { t = Math.floor(t); return Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0"); };
+  const chart = document.getElementById("chart"), head = document.getElementById("head"), pos = document.getElementById("pos");
+  const CUT = 0.25, MAXS = 0.7;
+  fetch("frames/index.json").then(r => r.json()).then(({ duration, frames }) => {
+    document.getElementById("cutline").style.bottom = (CUT / MAXS * 100) + "%";
+    frames.forEach(f => {
+      const b = document.createElement("div");
+      b.className = "bar" + (f.p ? " kept" : "") + (f.s >= CUT ? " cut" : "");
+      b.style.left = (f.t / duration * 100) + "%";
+      b.style.height = Math.max(3, Math.min(f.s, MAXS) / MAXS * 100) + "%";
+      chart.appendChild(b);
+    });
+    const show = i => {
+      const f = frames[i];
+      head.style.left = (f.t / duration * 100) + "%";
+      document.getElementById("pimg").src = "frames/" + String(i).padStart(3, "0") + ".jpg";
+      document.getElementById("pimg").alt = "Keyframe at " + fmt(f.t);
+      document.getElementById("pt").textContent = fmt(f.t);
+      document.getElementById("ps").textContent = f.s.toFixed(2);
+      const v = document.getElementById("pv");
+      v.textContent = f.p ? (f.s >= CUT && i > 0 ? "kept: shot change" : "kept: fills a gap") : "skipped";
+      v.className = "verdict" + (f.p ? " kept" : "");
+      pos.value = i;
+    };
+    const nearest = x => {
+      const r = chart.getBoundingClientRect(), t = (x - r.left) / r.width * duration;
+      let best = 0;
+      frames.forEach((f, i) => { if (Math.abs(f.t - t) < Math.abs(frames[best].t - t)) best = i; });
+      return best;
+    };
+    let down = false;
+    chart.addEventListener("pointerdown", e => { down = true; chart.setPointerCapture(e.pointerId); show(nearest(e.clientX)); });
+    chart.addEventListener("pointermove", e => { if (down || e.pointerType === "mouse") show(nearest(e.clientX)); });
+    chart.addEventListener("pointerup", () => (down = false));
+    pos.addEventListener("input", () => show(+pos.value));
+    show(+pos.value);
+  });
+})();
+</script>
+</body>
+</html>
