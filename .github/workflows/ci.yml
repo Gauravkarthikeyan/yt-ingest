@@ -25,3 +25,19 @@ jobs:
         run: pipx run ruff check . && pipx run ruff format --check .
       - name: Test
         run: python -m unittest discover -s tests -v
+
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Build and install the command
+        run: |
+          pipx run build --wheel --outdir dist .
+          pipx install dist/*.whl
+      - name: Installed command runs, and the bundled yt-dlp is found
+        run: |
+          test "$(yt-ingest --version)" = "yt-ingest $(grep -m1 '^VERSION' skills/yt-ingest/scripts/yt_ingest.py | cut -d'"' -f2)"
+          "$(pipx environment --value PIPX_LOCAL_VENVS)/yt-ingest/bin/python" -m yt_dlp --version
