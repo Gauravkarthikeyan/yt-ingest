@@ -46,16 +46,16 @@
   <!-- 3 pick -->
   <rect class="box" x="500" y="40" width="200" height="92" rx="6"/>
   <text class="n" x="514" y="62">3 · pick</text>
-  <text class="t" x="514" y="86">shot changes</text>
-  <text class="s" x="514" y="106">then fill the widest</text>
-  <text class="s" x="514" y="122">gaps in time</text>
+  <text class="t" x="514" y="86">what changed</text>
+  <text class="s" x="514" y="106">drop repeats, keep cuts</text>
+  <text class="s" x="514" y="122">+ new slides, fill gaps</text>
 
   <!-- 4 write -->
   <rect class="box" x="740" y="40" width="200" height="92" rx="6"/>
-  <text class="n" x="754" y="62">4 · write</text>
+  <text class="n" x="754" y="62">4 · read + write</text>
   <text class="t" x="754" y="86">watch.md</text>
-  <text class="s" x="754" y="106">sheets of 12 frames</text>
-  <text class="s" x="754" y="122">captions per frame</text>
+  <text class="s" x="754" y="106">sheets, speech, and</text>
+  <text class="s" x="754" y="122">text read off screen</text>
 
   <path class="a" d="M210,86 H246"/>
   <path class="a" d="M460,86 H496"/>
