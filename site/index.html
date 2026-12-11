@@ -323,13 +323,13 @@ footer { margin-top: clamp(64px, 10vw, 120px); padding: 26px 0 40px; border-top:
 /plugin install yt-ingest@yt-ingest</code></pre>
     </div>
     <div>
-      <h3>Plain CLI</h3>
-      <p>One Python file, standard library only.</p>
-      <pre><code>python3 yt_ingest.py URL
-python3 yt_ingest.py talk.mp4</code></pre>
+      <h3>Plain command</h3>
+      <p>For scripts and shell-only agents. Bundles yt-dlp.</p>
+      <pre><code>pipx install git+https://github.com/Gauravkarthikeyan/yt-ingest
+yt-ingest talk.mp4</code></pre>
     </div>
   </div>
-  <p class="alt" style="margin-top:22px">You also need ffmpeg, and yt-dlp for URLs: <code>brew install ffmpeg yt-dlp</code>. With <a href="https://docs.astral.sh/uv/">uv</a> installed, yt-dlp runs through <code>uvx</code> on its own.</p>
+  <p class="alt" style="margin-top:22px">You also need ffmpeg, and for the skill, yt-dlp for URLs: <code>brew install ffmpeg yt-dlp</code>. With <a href="https://docs.astral.sh/uv/">uv</a> installed, yt-dlp runs through <code>uvx</code> on its own.</p>
 </section>
 
 <section class="wrap" aria-labelledby="lim-h">
