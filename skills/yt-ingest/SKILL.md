@@ -39,7 +39,8 @@ Everything goes to `./yt-ingest/<video-id>/`, and the command prints the exact p
 1. Read `watch.md`. It says whether the video looks like slides or a screen recording or like
    camera footage, where the speech came from, and then gives the timeline: each frame's time,
    the words spoken until the next frame, and an **On screen** block with the text tesseract
-   read (code keeps its indentation).
+   read (code keeps its indentation). Long videos without chapters also get an **Outline**: what
+   is said at ten evenly spaced points. Use it to decide where to `--find` or zoom.
 2. Open every sheet in `sheets/` with your image tool. They are the video. Don't answer from the
    transcript alone when the question is about anything visual.
 3. Open single frames in `frames/` when you need to read small text. On-screen text from OCR can
