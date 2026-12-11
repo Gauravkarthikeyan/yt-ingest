@@ -1,7 +1,7 @@
 {
   "name": "yt-ingest",
   "description": "Let your agent watch a video in seconds: keyframes, timestamped contact sheets and captions in one markdown file, plus frame-by-frame zoom.",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "author": { "name": "Gaurav Karthik" },
   "homepage": "https://gauravkarthikeyan.github.io/yt-ingest/",
   "repository": "https://github.com/Gauravkarthikeyan/yt-ingest",
