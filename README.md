@@ -74,7 +74,7 @@ def put(key, value):
 ````
 
 On YouTube every timestamp is a link that opens the video at that second. When the captions mark a
-change of speaker (`>>` in YouTube's own captions, a dialogue dash or `ANNA:` in subtitle files), each
+change of speaker (`>>` in YouTube's own captions, a dialogue dash, `ANNA:` or a WebVTT `<v Anna>` tag), each
 turn starts its own line, with the name when there is one, so a podcast reads as a conversation and not
 as one long paragraph.
 
