@@ -1,0 +1,8 @@
+[tool.ruff]
+line-length = 130
+target-version = "py39"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "UP", "I"]
+# zip(strict=) needs Python 3.10; the script supports 3.9.
+ignore = ["B905"]
