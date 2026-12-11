@@ -987,6 +987,7 @@ def write_report(
     chapter_at = _chapter_lookup(src.chapters)
     last_chapter = None
     last_text = ""
+    items: list[dict] = []
     for i, f in enumerate(frames):
         end = frames[i + 1].t if i + 1 < len(frames) else (zoom[1] if zoom else max(src.duration, f.t) + 1)
         chapter = chapter_at(f.t)
@@ -1001,6 +1002,19 @@ def write_report(
         lines.append(f"**[{stamp}]** `{f.path.parent.name}/{f.path.name}` (sheet {sheet_no + 1}, #{cell + 1}){tag}")
         # The first frame also owns anything said before it.
         said = text_between(src.captions, f.t if (i or zoom) else float("-inf"), end)
+        items.append(
+            {
+                "t": round(f.t, 3),
+                "frame": f"{f.path.parent.name}/{f.path.name}",
+                "sheet": sheet_no + 1 if sheets else None,
+                "cell": cell + 1 if sheets else None,
+                "change": "new_screen" if "screen" in tag else "cut" if "shot" in tag else None,
+                "chapter": chapter,
+                "said": said,
+                "on_screen": f.text or None,
+                "url": f"https://youtu.be/{src.id}?t={int(f.t)}" if src.youtube else None,
+            }
+        )
         if said:
             lines += ["> " + ln for ln in said.split("\n")]
         if f.text and difflib.SequenceMatcher(None, f.text, last_text).ratio() < 0.85:
@@ -1012,6 +1026,22 @@ def write_report(
     lines += ["---", f"yt-ingest {VERSION} · " + " · ".join(f"{k} {v}" for k, v in stats["timings"].items())]
     report = out / ("watch.md" if not zoom else f"zoom-{_stamp(zoom[0])}-{_stamp(zoom[1])}.md")
     report.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    data = {
+        "yt_ingest": VERSION,
+        "title": src.title,
+        "source": src.url or str(src.video),
+        "uploader": src.uploader or None,
+        "duration": src.duration,
+        "zoom": list(zoom) if zoom else None,
+        "looks_like": None if zoom else "slides" if stats.get("static") else "footage",
+        "speech_source": src.caption_kind or None,
+        "chapters": [{"t": float(c.get("start_time", 0)), "title": c.get("title", "")} for c in src.chapters],
+        "sheets": [f"{p.parent.name}/{p.name}" for p in sheets],
+        "frames": items,
+        "speech": [{"t": c.start, "end": c.end, "text": c.text, "new_speaker": c.turn, "speaker": c.speaker or None}
+                         for c in src.captions if not zoom or zoom[0] <= c.start < zoom[1]],
+    }  # fmt: skip
+    report.with_suffix(".json").write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
     if src.captions and not zoom:
         (out / "transcript.md").write_text(_transcript(src), encoding="utf-8")
     return report

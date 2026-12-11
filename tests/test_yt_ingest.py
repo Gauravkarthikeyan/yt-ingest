@@ -1,5 +1,6 @@
 import argparse
 import importlib.util
+import json
 import shutil
 import subprocess
 import sys
@@ -279,6 +280,13 @@ class EndToEndTests(unittest.TestCase):
         # The ">>" speaker change starts its own line, here under the next frame (0:13).
         self.assertIn("> and the test pattern\n", md)
         self.assertIn("> \u2014 looks like an old TV", md)
+        data = json.loads(res.report.with_suffix(".json").read_text())
+        self.assertEqual([f["t"] for f in data["frames"]], [round(f.t, 3) for f in res.frames])
+        self.assertEqual(data["frames"][0]["said"], "first the dark part")
+        self.assertEqual(sum(f["change"] == "cut" for f in data["frames"]), 2)
+        self.assertEqual(data["sheets"], ["sheets/sheet-01.jpg"])
+        self.assertTrue(all((res.report.parent / f["frame"]).exists() for f in data["frames"]))
+        self.assertEqual([c["new_speaker"] for c in data["speech"]], [False, False, False, True])
         transcript = (res.report.parent / "transcript.md").read_text()
         self.assertIn("and the test pattern  \n\u2014 looks like an old TV", transcript)
 
@@ -289,6 +297,9 @@ class EndToEndTests(unittest.TestCase):
         self.assertAlmostEqual(times[0], 5.0, places=1)
         self.assertTrue(all(abs((b - a) - 0.2) < 0.05 for a, b in zip(times, times[1:])), times)
         self.assertIn("Zoomed in on 0:05.00", res.report.read_text())
+        data = json.loads(res.report.with_suffix(".json").read_text())
+        self.assertEqual((data["zoom"], len(data["frames"])), ([5.0, 7.0], 10))
+        self.assertEqual([c["text"] for c in data["speech"]], ["now it turns orange"])
 
     def test_cli_errors_are_short(self):
         r = subprocess.run([sys.executable, str(SCRIPT), "not-a-thing"], capture_output=True, text=True)
