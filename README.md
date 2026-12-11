@@ -47,6 +47,7 @@ frame-by-frame when it matters.
 ```
 yt-ingest/<video-id>/
 ├── watch.md        start here: what kind of video, where the speech came from, the timeline
+├── watch.json      the same, as data: frames, speech, screen text, links, for scripts and tools
 ├── sheets/         12 timestamped frames per image: this is what the agent looks at
 ├── frames/         the same frames one by one, for reading small text
 ├── transcript.md   the full transcript in 30-second paragraphs
@@ -131,6 +132,7 @@ This brings yt-dlp along, so you only need ffmpeg:
 ```bash
 pipx install git+https://github.com/Gauravkarthikeyan/yt-ingest   # or: uv tool install git+https://...
 yt-ingest "https://youtu.be/..." --find "the part about caching"
+jq '.frames[] | select(.on_screen) | .t' yt-ingest/*/watch.json   # every moment with code or slides on it
 ```
 
 `pipx install "yt-ingest[whisper] @ git+https://github.com/Gauravkarthikeyan/yt-ingest"` adds the

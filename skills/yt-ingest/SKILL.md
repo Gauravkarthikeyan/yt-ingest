@@ -49,6 +49,8 @@ Everything goes to `./yt-ingest/<video-id>/`, and the command prints the exact p
 4. For `--find`, read `find-<words>.md` and the `zoom-<from>-<to>.md` it points to.
 5. For a playlist, read `index.md` first: one row per video and how each one starts. Then read
    only the `watch.md` files of the videos that matter. Don't open every sheet of a 25-video course.
+6. If you need to process the result with code (filter, count, cut clips), `watch.json` next to
+   `watch.md` holds the same timeline as data. You don't need it just to answer a question.
 
 Answer with timestamps (`at 4:05 ...`). On YouTube they are links that open the video at that second.
 
