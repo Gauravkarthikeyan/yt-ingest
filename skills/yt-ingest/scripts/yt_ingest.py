@@ -744,8 +744,9 @@ class Hit:
 def find_moments(query: str, cues: list[Cue], frames: list[Keyframe], limit: int = 5) -> list[Hit]:
     """Rank every caption line and every frame's on-screen text against the query.
     Rarer words count more, a word prefix counts as a match (deploy ~ deployed),
-    words in the lines just before and after count half (a sentence split across
-    two captions still matches), and the exact phrase gets a bonus."""
+    words in the lines just before and after count half for a line that matches
+    by itself (a sentence split across two captions still ranks), and the exact
+    phrase gets a bonus."""
     said = [Hit(c.start, 0.0, "said", c.text) for c in cues]
     shown = [Hit(f.t, 0.0, "on screen", f.text) for f in frames if f.text]
     docs = said + shown
@@ -766,7 +767,10 @@ def find_moments(query: str, cues: list[Cue], frames: list[Keyframe], limit: int
             for n in (k - 1, k + 1):
                 if 0 <= n < len(said):
                     near |= toks[n]
-        d.score = sum(idf[t] if has(ts, t) else 0.5 * idf[t] if has(near, t) else 0.0 for t in terms)
+        own = [t for t in terms if has(ts, t)]
+        if not own:  # neighbours only boost a line that matches by itself
+            continue
+        d.score = sum(idf[t] for t in own) + sum(0.5 * idf[t] for t in terms if t not in own and has(near, t))
         if phrase and phrase in " ".join(_WORD.findall(d.text.lower())):
             d.score *= 1.5
     hits: list[Hit] = []

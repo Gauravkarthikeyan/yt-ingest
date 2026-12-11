@@ -157,12 +157,36 @@ pre { margin: 0; background: var(--code-bg); color: var(--code-ink); padding: 14
 
 footer { margin-top: clamp(64px, 10vw, 120px); padding: 26px 0 40px; border-top: 1px solid var(--rule); font-size: 14px; color: var(--ink-2); display: flex; flex-wrap: wrap; gap: 8px 28px; justify-content: space-between; }
 
+/* find */
+.find { margin-top: 30px; max-width: 760px; }
+.find label { display: block; font-size: 14px; color: var(--ink-2); margin-bottom: 6px; }
+.findrow { display: flex; }
+.findrow input {
+  flex: 1; min-width: 0; font: 500 18px "JetBrains Mono", ui-monospace, monospace; padding: 12px 14px;
+  border: 2px solid var(--ink); border-right: 0; border-radius: 6px 0 0 6px; background: var(--paper); color: var(--ink);
+}
+.findrow button { font: 700 16px "Archivo", sans-serif; padding: 0 22px; border: 2px solid var(--ink); background: var(--ink); color: var(--paper); border-radius: 0 6px 6px 0; cursor: pointer; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.chips button { font: 500 14px "JetBrains Mono", monospace; padding: 6px 10px; border: 1px solid var(--rule); background: transparent; color: var(--ink-2); border-radius: 4px; cursor: pointer; }
+.chips button:hover { color: var(--ink); border-color: var(--ink); }
+.findout { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 28px; margin-top: 26px; align-items: start; }
+.best { margin: 0; }
+.best img { width: 100%; height: auto; display: block; border-radius: 2px; }
+.hits { list-style: none; padding: 0; margin: 0; }
+.hits li { display: grid; grid-template-columns: 4.2em 6.4em minmax(0, 1fr); gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--rule); font-size: 15px; }
+.hits li:first-child { font-weight: 600; }
+.hits .t { font-variant-numeric: tabular-nums; color: var(--pencil); }
+.hits .w { color: var(--ink-2); }
+.hits mark, .screen mark { background: none; color: var(--pencil); font-weight: 700; }
+.screen { margin-top: 16px; font-size: 14px; }
+.empty { color: var(--ink-2); padding: 9px 0; }
+
 @media (max-width: 900px) {
   .scrub { grid-template-columns: 1fr; }
   ol.steps { grid-template-columns: 1fr 1fr; }
   ol.steps li:nth-child(3) { padding-left: 0; border-left: 0; }
   ol.steps li { padding-bottom: 22px; }
-  .install, .numbers { grid-template-columns: minmax(0, 1fr); }
+  .install, .numbers, .findout { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 560px) {
   body { font-size: 16px; }
@@ -183,7 +207,7 @@ footer { margin-top: clamp(64px, 10vw, 120px); padding: 26px 0 40px; border-top:
 <main>
 <div class="wrap hero">
   <h1>Let your agent watch the video.</h1>
-  <p class="lede">Transcripts miss everything on screen: the slide, the code, the bug, the goal. yt-ingest gives your coding agent the moments where the picture changes, as timestamped contact sheets with the captions lined up underneath. <strong>A 10-minute film takes 7.5 seconds.</strong></p>
+  <p class="lede">Transcripts miss everything on screen: the slide, the code, the bug, the goal. yt-ingest gives your coding agent the moments where the picture changes as timestamped contact sheets, with what is said and what is written on screen lined up underneath. Ask for a moment and it zooms in frame by frame. <strong>A 10-minute film takes 7.5 seconds.</strong></p>
   <div class="cmd"><code id="cmd">npx skills add Gauravkarthikeyan/yt-ingest</code><button type="button" data-copy="cmd">Copy</button></div>
   <p class="alt">Works in Claude Code, Codex, Cursor, Gemini CLI and anything else that reads Agent Skills. Needs python3 and ffmpeg.</p>
 
@@ -195,6 +219,33 @@ footer { margin-top: clamp(64px, 10vw, 120px); padding: 26px 0 40px; border-top:
     <figcaption>Sheet 2 of 4 that yt-ingest made for Big Buck Bunny (9:56). Circled frames were kept because the shot changed; the others fill the gaps in time. This image is what your agent looks at.</figcaption>
   </figure>
 </div>
+
+<section class="wrap" aria-labelledby="find-h">
+  <h2 id="find-h">Ask for the moment. Get the frames.</h2>
+  <div class="prose">
+    <p>Below is a 32-second test talk I generated: a synthetic voice over four code slides. yt-ingest had no captions to work with, so Whisper transcribed it, and tesseract read the code off each slide. Search it the way <code>--find</code> does: every spoken line and every screen of text is ranked, rare words count more, and the best match is what your agent zooms into.</p>
+  </div>
+  <form class="find" id="findform" role="search">
+    <label for="q">Search the talk</label>
+    <div class="findrow"><input id="q" name="q" value="fsync before the write" autocomplete="off" spellcheck="false"><button type="submit">Find</button></div>
+    <div class="chips" aria-label="Try">
+      <button type="button" data-q="docker">docker</button>
+      <button type="button" data-q="append only log">append only log</button>
+      <button type="button" data-q="tinykv">tinykv</button>
+      <button type="button" data-q="writes per second">writes per second</button>
+    </div>
+  </form>
+  <div class="findout" aria-live="polite">
+    <figure class="best">
+      <img id="fimg" src="talk/2.jpg" width="640" height="360" alt="">
+      <figcaption id="fcap"></figcaption>
+    </figure>
+    <div>
+      <ol class="hits" id="hits"></ol>
+      <pre class="screen" id="fscreen" hidden></pre>
+    </div>
+  </div>
+</section>
 
 <section class="wrap" aria-labelledby="scrub-h">
   <h2 id="scrub-h">143 keyframes. 40 make the cut.</h2>
@@ -233,7 +284,7 @@ footer { margin-top: clamp(64px, 10vw, 120px); padding: 26px 0 40px; border-top:
     <li><h3>Fetch less</h3><p>yt-dlp pulls the smallest 360p video-only stream over 8 connections while the captions download next to it.</p></li>
     <li><h3>Decode almost nothing</h3><p>One ffmpeg pass with <code>-skip_frame nokey</code> decodes keyframes only and prints a scene score for each.</p></li>
     <li><h3>Pick like an editor</h3><p>Shot changes first, strongest first. Then the widest gaps in time get filled, about one frame per 15 seconds.</p></li>
-    <li><h3>Write for a model</h3><p>Twelve frames to a sheet with timestamps burned in, and <code>watch.md</code> pairing each frame with what is said.</p></li>
+    <li><h3>Read and write</h3><p>tesseract reads code and slides, Whisper covers videos without captions, and <code>watch.md</code> pairs every frame with what is said and shown.</p></li>
   </ol>
   <p class="zoomline">When a moment needs a closer look, the agent runs <code>--from 5:30 --to 5:40</code> and gets every frame of that range, up to ten per second, from the file it already has. That took 1.9 seconds for the ten seconds on this page.</p>
 </section>
@@ -285,7 +336,8 @@ python3 yt_ingest.py talk.mp4</code></pre>
   <h2 id="lim-h">What it can't do yet</h2>
   <ul class="limits">
     <li>YouTube blocks many cloud servers with a bot check. On your own machine it works; elsewhere, pass <code>--cookies-from-browser</code> or a downloaded file.</li>
-    <li>Videos without captions get frames only. A Whisper fallback is next on the roadmap.</li>
+    <li>Speech-to-text and on-screen text need faster-whisper and tesseract installed. Without them you still get frames and captions.</li>
+    <li>OCR'd code has small slips, like a space in <code>kv[ key]</code>. The skill tells the agent to check against the frame before quoting it.</li>
     <li>It skims. A two-second event inside a long static shot can fall between frames, which is why the skill tells the agent to zoom.</li>
     <li>Music, sound effects and tone of voice don't reach the agent.</li>
   </ul>
@@ -327,6 +379,49 @@ python3 yt_ingest.py talk.mp4</code></pre>
   }));
 
   const fmt = t => { t = Math.floor(t); return Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0"); };
+  // --find, ported from yt_ingest.py: same tokens, prefix matching, rarity weights,
+  // half credit for the neighbouring lines and a bonus for the exact phrase.
+  const STOP = new Set("a an and are as at be but by do does for from how i in is it of on or so that the then this to was we what when where which who why with you".split(" "));
+  const terms = t => (t.toLowerCase().match(/[a-z0-9]+/g) || []).filter(w => !STOP.has(w));
+  const has = (set, term) => { const stem = term.length > 5 ? term.slice(0, 5) : term; return set.has(term) || [...set].some(w => w.startsWith(stem)); };
+  const esc = s => s.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+  const mark = (text, q) => esc(text).replace(/[A-Za-z0-9]+/g, w => q.some(t => has(new Set([w.toLowerCase()]), t)) ? `<mark>${w}</mark>` : w);
+  fetch("talk/data.json").then(r => r.json()).then(({ cues, frames, duration }) => {
+    const said = cues.map(c => ({ t: c.start, where: "said", text: c.text }));
+    const shown = frames.filter(f => f.text).map(f => ({ t: f.t, where: "on screen", text: f.text }));
+    const docs = said.concat(shown), toks = docs.map(d => new Set(terms(d.text)));
+    const run = query => {
+      const q = terms(query), phrase = (query.toLowerCase().match(/[a-z0-9]+/g) || []).join(" ");
+      const idf = Object.fromEntries(q.map(t => [t, Math.log(1 + docs.length / (1 + toks.filter(s => has(s, t)).length))]));
+      const scored = docs.map((d, k) => {
+        const near = new Set(k < said.length ? [...(toks[k - 1] || []), ...(k + 1 < said.length ? toks[k + 1] : [])] : []);
+        const own = q.filter(t => has(toks[k], t));
+        if (!own.length) return { ...d, score: 0 };  // neighbours only boost a line that matches by itself
+        let score = q.reduce((a, t) => a + (own.includes(t) ? idf[t] : has(near, t) ? idf[t] / 2 : 0), 0);
+        if (phrase && (d.text.toLowerCase().match(/[a-z0-9]+/g) || []).join(" ").includes(phrase)) score *= 1.5;
+        return { ...d, score };
+      }).filter(d => d.score > 0).sort((a, b) => b.score - a.score || a.t - b.t);
+      const hits = [];
+      for (const d of scored) { if (hits.every(h => Math.abs(h.t - d.t) > 6)) hits.push(d); if (hits.length === 5) break; }
+      const list = document.getElementById("hits"), screen = document.getElementById("fscreen");
+      if (!hits.length) {
+        list.innerHTML = `<li class="empty">Nothing said or shown matches. yt-ingest would say so and point the agent back to the sheets.</li>`;
+        screen.hidden = true; return;
+      }
+      list.innerHTML = hits.map(h => `<li><span class="t">${fmt(h.t)}</span><span class="w">${h.where}</span><span>${mark(h.text, q)}</span></li>`).join("");
+      const frame = frames.filter(f => f.t <= hits[0].t + 0.5).pop() || frames[0];
+      document.getElementById("fimg").src = "talk/" + frame.img;
+      document.getElementById("fimg").alt = "The talk at " + fmt(frame.t) + ": " + (frame.text.split("\n")[0] || "slide");
+      document.getElementById("fcap").textContent = `Best match at ${fmt(hits[0].t)}. The agent gets every frame from ${fmt(Math.max(0, hits[0].t - 2))} to ${fmt(Math.min(duration, hits[0].t + 12))} next.`;
+      screen.hidden = !frame.text;
+      screen.innerHTML = frame.text ? "On screen at " + fmt(frame.t) + ":\n\n" + mark(frame.text, q) : "";
+    };
+    const input = document.getElementById("q");
+    document.getElementById("findform").addEventListener("submit", e => { e.preventDefault(); run(input.value); });
+    document.querySelectorAll(".chips button").forEach(b => b.addEventListener("click", () => { input.value = b.dataset.q; run(b.dataset.q); }));
+    run(input.value);
+  });
+
   const chart = document.getElementById("chart"), head = document.getElementById("head"), pos = document.getElementById("pos");
   const CUT = 0.25, MAXS = 0.7;
   fetch("frames/index.json").then(r => r.json()).then(({ duration, frames }) => {
