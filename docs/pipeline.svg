@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 300" width="960" height="300" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" role="img" aria-label="yt-ingest pipeline: yt-dlp fetches a 360p video and captions in parallel, ffmpeg decodes only keyframes with a scene score, the picker keeps shot changes and fills gaps, and the output is contact sheets plus watch.md">
+  <style>
+    .bg { fill: #fbfaf7; }
+    .box { fill: #ffffff; stroke: #1d1d1b; stroke-width: 1.5; }
+    .hot { fill: #ffe9d6; stroke: #d2551e; stroke-width: 1.5; }
+    .t { fill: #1d1d1b; font-size: 15px; font-weight: 700; }
+    .s { fill: #5b5a55; font-size: 12px; }
+    .n { fill: #d2551e; font-size: 12px; font-weight: 700; }
+    .a { stroke: #1d1d1b; stroke-width: 1.5; fill: none; marker-end: url(#h); }
+    .ah { fill: #1d1d1b; }
+    .film { fill: #1d1d1b; }
+    .kf { fill: #d2551e; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #121211; }
+      .box { fill: #1c1c1a; stroke: #e8e6df; }
+      .hot { fill: #3a2114; stroke: #ff8a4c; }
+      .t { fill: #f2f0ea; }
+      .s { fill: #a9a69c; }
+      .n { fill: #ff8a4c; }
+      .a { stroke: #e8e6df; }
+      .ah, .film { fill: #e8e6df; }
+      .kf { fill: #ff8a4c; }
+    }
+  </style>
+  <defs>
+    <marker id="h" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path class="ah" d="M0,0 L10,5 L0,10 z"/>
+    </marker>
+  </defs>
+  <rect class="bg" width="960" height="300" rx="10"/>
+
+  <!-- 1 fetch -->
+  <rect class="box" x="20" y="40" width="190" height="92" rx="6"/>
+  <text class="n" x="34" y="62">1 · fetch</text>
+  <text class="t" x="34" y="86">yt-dlp</text>
+  <text class="s" x="34" y="106">360p, video only</text>
+  <text class="s" x="34" y="122">captions in parallel</text>
+
+  <!-- 2 scan -->
+  <rect class="hot" x="250" y="40" width="210" height="92" rx="6"/>
+  <text class="n" x="264" y="62">2 · scan (one pass)</text>
+  <text class="t" x="264" y="86">ffmpeg</text>
+  <text class="s" x="264" y="106">-skip_frame nokey</text>
+  <text class="s" x="264" y="122">+ scene score each</text>
+
+  <!-- 3 pick -->
+  <rect class="box" x="500" y="40" width="200" height="92" rx="6"/>
+  <text class="n" x="514" y="62">3 · pick</text>
+  <text class="t" x="514" y="86">shot changes</text>
+  <text class="s" x="514" y="106">then fill the widest</text>
+  <text class="s" x="514" y="122">gaps in time</text>
+
+  <!-- 4 write -->
+  <rect class="box" x="740" y="40" width="200" height="92" rx="6"/>
+  <text class="n" x="754" y="62">4 · write</text>
+  <text class="t" x="754" y="86">watch.md</text>
+  <text class="s" x="754" y="106">sheets of 12 frames</text>
+  <text class="s" x="754" y="122">captions per frame</text>
+
+  <path class="a" d="M210,86 H246"/>
+  <path class="a" d="M460,86 H496"/>
+  <path class="a" d="M700,86 H736"/>
+
+  <!-- film strip: all frames vs decoded keyframes -->
+  <text class="s" x="20" y="182">14,315 frames in the film</text>
+  <g>
+    <rect class="film" x="20" y="192" width="680" height="10" opacity="0.18"/>
+    <rect class="kf" x="20" y="190" width="3" height="14"/>
+    <rect class="kf" x="44" y="190" width="3" height="14"/>
+    <rect class="kf" x="61" y="190" width="3" height="14"/>
+    <rect class="kf" x="98" y="190" width="3" height="14"/>
+    <rect class="kf" x="120" y="190" width="3" height="14"/>
+    <rect class="kf" x="151" y="190" width="3" height="14"/>
+    <rect class="kf" x="170" y="190" width="3" height="14"/>
+    <rect class="kf" x="214" y="190" width="3" height="14"/>
+    <rect class="kf" x="236" y="190" width="3" height="14"/>
+    <rect class="kf" x="262" y="190" width="3" height="14"/>
+    <rect class="kf" x="300" y="190" width="3" height="14"/>
+    <rect class="kf" x="318" y="190" width="3" height="14"/>
+    <rect class="kf" x="351" y="190" width="3" height="14"/>
+    <rect class="kf" x="390" y="190" width="3" height="14"/>
+    <rect class="kf" x="412" y="190" width="3" height="14"/>
+    <rect class="kf" x="440" y="190" width="3" height="14"/>
+    <rect class="kf" x="473" y="190" width="3" height="14"/>
+    <rect class="kf" x="505" y="190" width="3" height="14"/>
+    <rect class="kf" x="530" y="190" width="3" height="14"/>
+    <rect class="kf" x="561" y="190" width="3" height="14"/>
+    <rect class="kf" x="590" y="190" width="3" height="14"/>
+    <rect class="kf" x="622" y="190" width="3" height="14"/>
+    <rect class="kf" x="648" y="190" width="3" height="14"/>
+    <rect class="kf" x="680" y="190" width="3" height="14"/>
+  </g>
+  <text class="s" x="20" y="226">143 keyframes decoded (orange). Everything else is skipped, never decoded.</text>
+  <text class="s" x="20" y="250">Big Buck Bunny, 9:56: scan 1.05 s vs 3.6 s for a full decode (4 cores).</text>
+
+  <!-- zoom -->
+  <rect class="box" x="740" y="170" width="200" height="92" rx="6"/>
+  <text class="n" x="754" y="192">zoom · --from --to</text>
+  <text class="t" x="754" y="216">every frame</text>
+  <text class="s" x="754" y="236">up to 10 fps, reuses</text>
+  <text class="s" x="754" y="252">the same download</text>
+  <path class="a" d="M840,132 V166"/>
+</svg>
