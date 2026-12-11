@@ -1,73 +1,78 @@
 ---
 name: yt-ingest
-description: Watch a YouTube video (or any video URL or local file) in seconds instead of only reading its transcript. Pulls keyframes from a low-res copy, keeps the shot changes, lays them out as timestamped contact sheets and lines the captions up with each frame in one markdown file, with a frame-by-frame zoom for any time range. Use when the user shares a video link or file, or asks what happens, is shown, said or written on screen in a video, wants a video summarised, or needs code, slides, a UI, a diagram or a moment from a video.
+description: Watch a YouTube video (or any video URL or local file) in seconds instead of only reading its transcript. Pulls the keyframes that matter into timestamped contact sheets, lines up what is said with each frame, reads code and slides on screen, transcribes videos that have no captions, and can find a moment by what is said or shown and zoom in on it frame by frame. Use when the user shares a video link or file, asks what happens, is shown, said or written on screen in a video, wants a video summarised, or needs the code, slides, UI, diagram or exact moment from a video.
 license: MIT
-compatibility: Needs python3 (3.9+) and ffmpeg. URLs also need yt-dlp, or uv so it can run through uvx. Needs network access for URLs.
+compatibility: Needs python3 (3.9+) and ffmpeg. URLs also need yt-dlp, or uv so it can run through uvx. Optional, used when installed - tesseract (reads text on screen) and faster-whisper or whisper (videos without captions).
 metadata:
-  version: "0.1.0"
+  version: "0.2.0"
   homepage: https://github.com/Gauravkarthikeyan/yt-ingest
 ---
 
 # yt-ingest
 
 Turns a video into something you can read and look at: `watch.md` (metadata, chapters and a
-timeline of frames with what is said during each) plus contact sheets of 12 timestamped frames each.
-A 10-minute video takes about 5 to 10 seconds, mostly the download.
+timeline of frames with what is said and what is written on screen) plus contact sheets of
+12 timestamped frames each. A 10-minute video takes about 5 to 10 seconds.
 
-## 1. Watch the whole video
+The script is `scripts/yt_ingest.py` next to this file. Run it from the user's project directory.
 
-Run the script that sits next to this file, from the user's project directory:
+## Pick the right command
 
-```bash
-python3 <this-skill-dir>/scripts/yt_ingest.py "https://www.youtube.com/watch?v=VIDEO_ID"
-```
-
-It prints where everything went, by default `./yt-ingest/<video-id>/`:
-
-| File | What it is |
+| The user wants | Run |
 |---|---|
-| `watch.md` | Read this first. Title, channel, chapters, then the timeline: `[4:05] frames/017_4-05.jpg` followed by what is said until the next frame |
-| `sheets/sheet-NN.jpg` | 12 frames per image, timestamp in each top-left corner, read left to right, top to bottom |
-| `frames/` | The same frames one by one, for a closer look at a single moment |
-| `transcript.md` | The full transcript in 30-second paragraphs (only when the video has captions) |
+| to know what a video is about, a summary, notes | `python3 <skill-dir>/scripts/yt_ingest.py URL` |
+| one specific moment ("where does he set up auth?", "the error at the end") | `... URL --find "auth setup"` |
+| exact detail of a known range (a UI interaction, a code edit, a play) | `... URL --from 4:05 --to 4:20` |
+| code, slides or small text from the video | add `--hd` to any of the above |
+| only the words (a podcast, an interview) | `... URL --transcript-only` |
 
-## 2. Read it
+`--find` does the full pass first, then ranks every caption line and every frame's on-screen
+text against the words, prints the top matches with timestamps, and zooms in on the best one
+frame by frame. Use the words the video would actually say or show ("fsync", "docker compose",
+"rate limit") rather than a description of them.
 
-1. Read `watch.md`.
-2. Open every sheet with your image viewing tool. The sheets are the video: don't answer from
-   the transcript alone when the question is about anything visual.
-3. Open single files in `frames/` when a sheet is too small to read text or code.
+## Read the output
 
-Answer with timestamps (`at 4:05 ...`) so the user can jump straight there.
+Everything goes to `./yt-ingest/<video-id>/`, and the command prints the exact paths.
 
-## 3. Zoom in when it matters
+1. Read `watch.md`. It says whether the video looks like slides or a screen recording or like
+   camera footage, where the speech came from, and then gives the timeline: each frame's time,
+   the words spoken until the next frame, and an **On screen** block with the text tesseract
+   read (code keeps its indentation).
+2. Open every sheet in `sheets/` with your image tool. They are the video. Don't answer from the
+   transcript alone when the question is about anything visual.
+3. Open single frames in `frames/` when you need to read small text. On-screen text from OCR can
+   have small errors (`kv[ key]`, a missing backslash): check it against the frame before quoting code.
+4. For `--find`, read `find-<words>.md` and the `zoom-<from>-<to>.md` it points to.
 
-The first pass keeps about one frame per 15 seconds plus every shot change. For anything fast
-or detailed (a UI interaction, a code edit, a goal, a step in a demo), zoom in on that range.
-It decodes every frame in the range at up to 10 frames per second:
+Answer with timestamps (`at 4:05 ...`). On YouTube they are links that open the video at that second.
 
-```bash
-python3 <this-skill-dir>/scripts/yt_ingest.py URL --from 4:05 --to 4:20
-```
+## When to zoom
 
-It writes `zoom-<from>-<to>.md` and its own sheets next to `watch.md`, reusing the download.
+The first pass keeps about one frame per 15 seconds, plus every shot change, every new slide
+and every chapter start. That is enough for "what is this about", not for "what exactly happened".
+Zoom (`--from/--to`, up to 10 frames per second, reuses the download) whenever the answer
+depends on motion or a short event, or when two neighbouring frames differ and you can't tell why.
 
-## Options worth knowing
+## Other options
 
-- `--hd` uses 720p frames instead of 360p. Use it for slides, code or small text on screen.
-- `--frames N` sets how many frames the first pass keeps (default about duration / 15, between 12 and 72).
-- `--transcript-only` skips the video entirely when only the words matter. It is much faster.
-- `--lang de` picks a caption language (default: the video's own language).
-- `--out DIR` changes the output folder, and `--clean` deletes the downloaded video afterwards.
-- A local file works too: `yt_ingest.py talk.mp4`. A `talk.vtt` or `talk.srt` next to it is used as captions.
+- `--frames N`: how many frames the first pass keeps (default about duration / 15, from 12 to 72).
+- `--lang de`: caption language. `--ocr-lang eng+deu`: languages for on-screen text.
+- `--whisper-model small`: a better (slower) model for videos without captions. The default is `base`.
+- `--no-ocr`, `--no-captions`: skip those steps. `--clean`: delete the downloaded video afterwards.
+- `--out DIR`: a different output folder.
+- Local files work too: `yt_ingest.py talk.mp4`. A `talk.vtt` or `talk.srt` next to it is used as captions.
 
 ## When it fails
 
 - **"Sign in to confirm you're not a bot"**: YouTube is blocking this machine. Retry with
   `--cookies-from-browser chrome` (or firefox, safari, edge), and ask the user which browser they
-  are logged into if that fails. On a server, ask the user to download the video and pass the file instead.
-- **ffmpeg or yt-dlp not found**: tell the user the install command the error prints. Don't install
-  system packages yourself without asking.
-- **No captions**: the timeline has frames only. Say so, and lean on the sheets.
+  are logged into if that fails. On a server, ask the user to download the video and pass the file.
+- **ffmpeg or yt-dlp not found**: show the user the install command from the error. Don't install
+  system packages without asking.
+- **"Speech: none"**: the video has no captions. If `watch.md` says no speech-to-text is installed,
+  tell the user `pip install faster-whisper` adds it. Meanwhile, rely on the sheets and on-screen text.
+- **"Text on screen: not read"**: tesseract isn't installed (`brew install tesseract`,
+  `sudo apt install tesseract-ocr`). The sheets still show the text; read it from the images.
 
-Only download videos the user has the right to access. Don't use cookies on any machine but the user's own.
+Only download videos the user has the right to access. Don't use browser cookies on any machine but the user's own.

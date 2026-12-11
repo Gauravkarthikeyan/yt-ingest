@@ -17,9 +17,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - name: Install ffmpeg
+      - name: Install ffmpeg and tesseract
         run: |
-          if [ "$RUNNER_OS" = "macOS" ]; then brew install ffmpeg; else sudo apt-get update -q && sudo apt-get install -yq ffmpeg; fi
+          if [ "$RUNNER_OS" = "macOS" ]; then brew install ffmpeg tesseract; else sudo apt-get update -q && sudo apt-get install -yq ffmpeg tesseract-ocr; fi
       - name: Lint
         if: matrix.python == '3.13' && runner.os == 'Linux'
         run: pipx run ruff check . && pipx run ruff format --check .
