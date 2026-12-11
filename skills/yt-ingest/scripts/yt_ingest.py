@@ -106,6 +106,7 @@ class Cue:
 
 
 _TAG = re.compile(r"<[^>]+>")
+_VOICE = re.compile(r"<v(?:\.[\w.-]+)?\s+([^>]{1,30})>")  # WebVTT's speaker tag: <v Anna>
 _VTT_TIME = re.compile(r"(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{3})")
 
 
@@ -125,7 +126,7 @@ def parse_vtt(text: str) -> list[Cue]:
                 times = list(_VTT_TIME.finditer(line))
                 if len(times) < 2:
                     break
-                body = " ".join(html.unescape(_TAG.sub("", ln)).strip() for ln in lines[i + 1 :])
+                body = " ".join(html.unescape(_TAG.sub("", _VOICE.sub(r"[\1] ", ln))).strip() for ln in lines[i + 1 :])
                 body = re.sub(r"\s+", " ", body).strip()
                 if body:
                     cues.append(Cue(_vtt_secs(times[0]), _vtt_secs(times[1]), body))

@@ -101,6 +101,14 @@ a <c>tiny</c> compiler
              "**Anna:** we fsync first", "**Ben:** then reply"],
         )  # fmt: skip
 
+    def test_webvtt_voice_tags(self):
+        vtt = (
+            "WEBVTT\n\n00:00:01.000 --> 00:00:03.000\n<v Anna>We fsync first.</v>\n\n"
+            "00:00:03.000 --> 00:00:04.000\n<v.loud Ben>Why?\n"
+        )
+        cues = yi.split_turns(yi.parse_vtt(vtt))
+        self.assertEqual([(c.speaker, c.text) for c in cues], [("Anna", "We fsync first."), ("Ben", "Why?")])
+
     def test_not_speaker_turns(self):
         texts = ["It dropped to -5 degrees - well - cold.", "Note: this is not a name", "a >>= b"]
         cues = yi.split_turns([yi.Cue(i, i + 1, t) for i, t in enumerate(texts)])
