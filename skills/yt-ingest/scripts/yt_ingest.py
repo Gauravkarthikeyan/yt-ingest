@@ -679,6 +679,24 @@ def asr_backend() -> str | None:
 ASR_HINT = "No captions and no speech-to-text installed. `pip install faster-whisper` lets yt-ingest transcribe the audio."
 
 
+def has_audio(path: Path) -> bool:
+    res = run(
+        [
+            need("ffprobe", FFMPEG_HINT),
+            "-v",
+            "error",
+            "-select_streams",
+            "a",
+            "-show_entries",
+            "stream=index",
+            "-of",
+            "csv=p=0",
+            str(path),
+        ]
+    )
+    return bool(res.stdout.strip())
+
+
 def extract_audio(video: Path, out: Path) -> Path:
     wav = out / "audio-16k.wav"
     if not wav.exists():
@@ -1032,7 +1050,9 @@ def ingest(args: argparse.Namespace) -> Result:
 
     if not src.captions and not args.no_captions and not zoom and asr_backend():
         audio = src.audio or (src.video if is_file else None)
-        if audio:
+        if audio and not has_audio(audio):
+            src.caption_kind = "none (no audio track)"
+        elif audio:
             try:
                 wav = extract_audio(audio, work)
                 src.captions = transcribe(wav, work, model=args.whisper_model, lang=args.lang)
@@ -1108,6 +1128,139 @@ def ingest(args: argparse.Namespace) -> Result:
     return result
 
 
+# ---------------------------------------------------------------- playlists
+
+# A playlist, a channel or a course: many videos behind one URL. A watch?v= link
+# that also carries &list= is one video (yt-dlp is told --no-playlist).
+_LIST_URL = re.compile(r"/playlist\b|[?&]list=|/@[^/?#]+/?(videos|streams|shorts)?/?$|/(channel|c|user)/[^/]+")
+VIDEO_SPACING = 10**7  # seconds: keeps every video's timestamps apart when ranking them together
+
+
+def is_list_source(source: str) -> bool:
+    path = Path(source).expanduser()
+    if path.is_file():
+        return path.suffix in (".txt", ".list")
+    return bool(re.match(r"https?://", source)) and "watch?v=" not in source and bool(_LIST_URL.search(source))
+
+
+def list_entries(source: str, args: argparse.Namespace) -> tuple[str, str, list[str]]:
+    """(title, id, sources) for a playlist URL or a text file with one URL or path per line."""
+    path = Path(source).expanduser()
+    if path.is_file():
+        lines = [ln.strip() for ln in path.read_text(encoding="utf-8").splitlines()]
+        items = [ln for ln in lines if ln and not ln.startswith("#")]
+        return (
+            path.stem,
+            slug(path.stem),
+            [str((path.parent / i).resolve()) if not re.match(r"https?://", i) else i for i in items],
+        )
+    res = run(
+        ytdlp_base(args) + ["--flat-playlist", "--dump-single-json", "--playlist-end", str(args.max_videos), source], timeout=300
+    )
+    if res.returncode != 0 or not res.stdout.strip():
+        raise IngestError(explain_ytdlp_failure(res.stderr))
+    info = json.loads(res.stdout)
+    return info.get("title") or source, slug(info.get("id") or source), playlist_urls(info)[: args.max_videos]
+
+
+def playlist_urls(info: dict) -> list[str]:
+    urls = []
+    for e in info.get("entries") or []:
+        url = e.get("url") or e.get("webpage_url") or ""
+        if (e.get("ie_key") or "").lower() == "youtube" and e.get("id") and not url.startswith("http"):
+            url = f"https://www.youtube.com/watch?v={e['id']}"
+        if url.startswith("http"):
+            urls.append(url)
+    return urls
+
+
+@dataclass
+class ListResult:
+    index: Path
+    title: str
+    results: list[Result]
+    failed: list[tuple[str, str]]
+    hits: list[tuple[Result, Hit]] = field(default_factory=list)
+    zoom: Result | None = None
+
+
+def ingest_list(args: argparse.Namespace) -> ListResult:
+    title, list_id, sources = list_entries(args.source, args)
+    if not sources:
+        raise IngestError(f"No videos found in {args.source}.")
+    folder = Path(args.out).expanduser() / list_id
+    results: list[Result] = []
+    failed: list[tuple[str, str]] = []
+    for n, source in enumerate(sources, start=1):
+        print(f"[{n}/{len(sources)}] {source}", file=sys.stderr)
+        sub = argparse.Namespace(**{**vars(args), "source": source, "out": str(folder), "find": None})
+        try:
+            results.append(ingest(sub))
+        except (IngestError, subprocess.TimeoutExpired) as e:
+            failed.append((source, str(e).splitlines()[0]))
+    out = ListResult(folder / "index.md", title, results, failed)
+    if args.find and results:
+        # Rank every video's lines and screens together: shift each video far along the
+        # time axis so the ranking's "same moment" check never merges two videos.
+        cues = [Cue(c.start + i * VIDEO_SPACING, c.end, c.text) for i, r in enumerate(results) for c in r.source.captions]
+        frames = [dataclasses.replace(f, t=f.t + i * VIDEO_SPACING) for i, r in enumerate(results) for f in r.frames]
+        for h in find_moments(args.find, cues, frames):
+            i = int(h.t // VIDEO_SPACING)
+            out.hits.append((results[i], dataclasses.replace(h, t=h.t - i * VIDEO_SPACING)))
+        if out.hits:
+            best, hit = out.hits[0]
+            sub = argparse.Namespace(
+                **{**vars(args), "out": str(folder), "find": None, "frames": None,
+                   "source": str(best.source.video if best.source.url is None else best.source.url),
+                   "start": max(0.0, hit.t - 2), "end": hit.t + 12}
+            )  # fmt: skip
+            out.zoom = ingest(sub)
+    write_index(out, args)
+    return out
+
+
+def write_index(res: ListResult, args: argparse.Namespace) -> None:
+    total = sum(r.source.duration for r in res.results)
+    lines = [f"# {res.title}", "", f"{len(res.results)} videos, {fmt_time(total)} in all · {args.source}", ""]
+    lines += [
+        "How to read this: pick the videos that matter from the table, then read each one's `watch.md` and look at",
+        'its sheets. Every video has its own folder. `--find "words"` searches all of them at once.',
+        "",
+        "| # | Video | Length | Speech | Frames | Read |",
+        "|---|---|---|---|---|---|",
+    ]
+    for n, r in enumerate(res.results, start=1):
+        name = r.source.title.replace("|", "/")
+        if r.source.url:
+            name = f"[{name}]({r.source.url})"
+        rel = r.report.relative_to(res.index.parent)
+        lines.append(
+            f"| {n} | {name} | {fmt_time(r.source.duration)} | {r.source.caption_kind or 'none'} | {len(r.frames)} | `{rel}` |"
+        )
+    lines.append("")
+    openings = [(n, r) for n, r in enumerate(res.results, start=1) if r.source.captions]
+    if openings:
+        lines += ["## How each one starts", ""]
+        for n, r in openings:
+            words = " ".join(c.text for c in r.source.captions[:12])
+            lines.append(f"{n}. {words[:200]}{'…' if len(words) > 200 else ''}")
+        lines.append("")
+    if res.failed:
+        lines += ["## Couldn't watch", ""] + [f"- {src}: {err}" for src, err in res.failed] + [""]
+    if args.find:
+        lines += [f"## Find: {args.find}", ""]
+        if not res.hits:
+            lines += ["Nothing said or shown matches in any video.", ""]
+        for r, h in res.hits:
+            snippet = re.sub(r"\s+", " ", h.text)[:200]
+            lines.append(f"- **{r.source.title}** at **{r.source.link(h.t, fmt_time(h.t))}** ({h.where}): {snippet}")
+        if res.zoom:
+            lines += ["", f"Best match, frame by frame: `{res.zoom.report.relative_to(res.index.parent)}`"]
+        lines.append("")
+    res.index.parent.mkdir(parents=True, exist_ok=True)
+    res.index.write_text("\n".join(lines), encoding="utf-8")
+
+
 def write_find(res: Result, query: str, work: Path) -> Path:
     lines = [f"# Find: {query}", ""]
     if not res.hits:
@@ -1148,11 +1301,16 @@ def build_parser() -> argparse.ArgumentParser:
         prog="yt-ingest",
         description="Watch a video the fast way: keyframes, contact sheets and captions in one markdown file.",
     )
-    p.add_argument("source", help="a YouTube (or any yt-dlp supported) URL, or a local video file")
+    p.add_argument(
+        "source",
+        help="a YouTube (or any yt-dlp supported) URL, a playlist or channel URL, a local video file, "
+        "or a .txt file with one URL or path per line",
+    )
     p.add_argument("--find", metavar="WORDS", help="find where this is said or shown, then zoom in on the best match")
     p.add_argument("--from", dest="start", type=parse_time, help="zoom: start of the range (90, 1:30, 1:02:03)")
     p.add_argument("--to", dest="end", type=parse_time, help="zoom: end of the range")
     p.add_argument("--fps", type=float, help="zoom: frames per second to decode (default: ~36 frames over the range, max 10/s)")
+    p.add_argument("--max-videos", type=int, default=25, help="playlists and lists: watch at most this many (default: 25)")
     p.add_argument("--frames", type=int, help="how many frames to keep (default: ~1 per 15 s, 12 to 72)")
     p.add_argument("--hd", action="store_true", help="720p frames instead of 360p: for slides, code and small text")
     p.add_argument("--lang", help="caption language (default: the video's own language, else en)")
@@ -1175,6 +1333,10 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
+        if is_list_source(args.source):
+            if args.start is not None or args.end is not None:
+                raise IngestError("--from/--to need a single video. Zoom into one of the videos from the index instead.")
+            return print_list(ingest_list(args), args)
         res = ingest(args)
     except IngestError as e:
         print(f"yt-ingest: {e}", file=sys.stderr)
@@ -1196,6 +1358,19 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Best match, frame by frame: {res.zoom.report}")
             print("  sheets: " + ", ".join(str(s) for s in res.zoom.sheets))
     return 0
+
+
+def print_list(res: ListResult, args: argparse.Namespace) -> int:
+    print(f"Read {res.index}")
+    print(f"{len(res.results)} videos watched" + (f", {len(res.failed)} failed" if res.failed else ""))
+    if args.find:
+        if not res.hits:
+            print(f"Nothing said or shown matches {args.find!r} in any video.")
+        for r, h in res.hits[:3]:
+            print(f"  {fmt_time(h.t):>8}  {r.source.title[:28]:<28}  {re.sub(chr(92) + 's+', ' ', h.text)[:70]}")
+        if res.zoom:
+            print(f"Best match, frame by frame: {res.zoom.report}")
+    return 0 if res.results else 1
 
 
 if __name__ == "__main__":

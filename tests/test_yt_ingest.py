@@ -304,6 +304,76 @@ class SlidesEndToEndTests(unittest.TestCase):
             self.assertEqual(round(hits[0].t), 6)
 
 
+class PlaylistTests(unittest.TestCase):
+    def test_which_urls_are_lists(self):
+        lists = [
+            "https://www.youtube.com/playlist?list=PL123",
+            "https://www.youtube.com/@somechannel/videos",
+            "https://www.youtube.com/@somechannel",
+            "https://www.youtube.com/channel/UC123",
+        ]
+        videos = [
+            "https://www.youtube.com/watch?v=abc&list=PL123",  # one video, opened from a playlist
+            "https://youtu.be/abc",
+            "https://archive.org/details/BigBuckBunny_124",
+            "talk.mp4",
+        ]
+        for url in lists:
+            self.assertTrue(yi.is_list_source(url), url)
+        for url in videos:
+            self.assertFalse(yi.is_list_source(url), url)
+
+    def test_flat_playlist_entries_become_watch_urls(self):
+        info = {
+            "entries": [
+                {"ie_key": "Youtube", "id": "aaa", "url": "aaa"},
+                {"ie_key": "Youtube", "id": "bbb", "url": "https://www.youtube.com/watch?v=bbb"},
+                {"ie_key": "Youtube", "id": "ccc"},
+                {"title": "no url"},
+            ]
+        }
+        self.assertEqual(
+            yi.playlist_urls(info),
+            [
+                "https://www.youtube.com/watch?v=aaa",
+                "https://www.youtube.com/watch?v=bbb",
+                "https://www.youtube.com/watch?v=ccc",
+            ],
+        )
+
+
+@unittest.skipUnless(HAVE_FFMPEG, "needs ffmpeg")
+class ListEndToEndTests(unittest.TestCase):
+    """A .txt course of two captioned videos and one missing file."""
+
+    def test_index_and_find_across_videos(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        for name, colour, line in [
+            ("intro", "0x223344", "welcome to the course"),
+            ("deploy", "0x334422", "now we ship it with docker"),
+        ]:
+            subprocess.run(
+                ["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", f"color=c={colour}:s=320x180:d=8:r=10",
+                 "-pix_fmt", "yuv420p", "-y", str(tmp / f"{name}.mp4")],
+                check=True,
+            )  # fmt: skip
+            (tmp / f"{name}.vtt").write_text(f"WEBVTT\n\n00:00:04.000 --> 00:00:06.000\n{line}\n")
+        (tmp / "course.txt").write_text("# my course\nintro.mp4\ndeploy.mp4\nmissing.mp4\n")
+        args = yi.build_parser().parse_args([str(tmp / "course.txt"), "--out", str(tmp / "out"), "--find", "docker"])
+        res = yi.ingest_list(args)
+        self.assertEqual([r.source.title for r in res.results], ["intro", "deploy"])
+        self.assertEqual(len(res.failed), 1)
+        r, hit = res.hits[0]
+        self.assertEqual((r.source.title, hit.t), ("deploy", 4.0))
+        self.assertIsNotNone(res.zoom)
+        self.assertIn("deploy", str(res.zoom.report))
+        index = res.index.read_text()
+        self.assertIn("| 2 | deploy | 0:08 | sidecar |", index)
+        self.assertIn("## Couldn't watch", index)
+        self.assertIn("**deploy** at **0:04**", index)
+
+
 class FailureMessageTests(unittest.TestCase):
     def test_bot_check_suggests_cookies(self):
         msg = yi.explain_ytdlp_failure("ERROR: [youtube] abc: Sign in to confirm you're not a bot. Use --cookies")
