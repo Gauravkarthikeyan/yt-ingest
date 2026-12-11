@@ -35,7 +35,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 SHEET_COLS, SHEET_ROWS = 4, 3
 CELL_W, CELL_H = 480, 270
 SCENE_CUT = 0.25  # ffmpeg scene score above which a keyframe counts as a new shot

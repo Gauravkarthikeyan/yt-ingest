@@ -51,6 +51,7 @@ yt-ingest/<video-id>/
 ├── frames/         the same frames one by one, for reading small text
 ├── transcript.md   the full transcript in 30-second paragraphs
 ├── find-*.md       --find: the matches, best first
+├── index.md        playlists: one row per video, each video in its own folder
 └── zoom-*/         every frame of a range, with its own sheets and timeline
 ```
 
@@ -87,6 +88,18 @@ python3 yt_ingest.py URL --find "rate limiter"
 more, `deploy` matches `deployed`, the exact phrase gets a bonus), prints the top matches with
 timestamps, and then zooms in on the best one: every frame from 2 seconds before to 12 after.
 Your agent asks "where does she add the retry?" and gets the answer frame by frame.
+
+### Or a whole course
+
+```bash
+python3 yt_ingest.py "https://www.youtube.com/playlist?list=..." --find "connection pooling"
+```
+
+A playlist, a channel or a `.txt` file of links and paths is watched video by video into one folder
+with an `index.md`: a row per video (length, where the speech came from, frame count, where to read)
+and the first words of each, so the agent can choose what to open. `--find` ranks every video's lines
+and screens together and zooms in on the best moment across all of them. A video that fails to
+download is listed in the index instead of stopping the run.
 
 ### Or zoom in yourself
 
@@ -205,7 +218,8 @@ four sheets come to about 5,500 tokens; the same forty sent one by one at 640 ×
 
 | Flag | What it does |
 |---|---|
-| `--find "words"` | find where it's said or shown, then zoom in on the best match |
+| `--find "words"` | find where it's said or shown, then zoom in on the best match (across a whole playlist too) |
+| `--max-videos 10` | playlists and channels: how many videos to watch (default 25) |
 | `--from 4:05 --to 4:20` | zoom: every frame of that range (`--fps` to choose the rate, max 10/s by default) |
 | `--frames 30` | how many frames the first pass keeps |
 | `--hd` | 720p frames, for slides, code and small text |
@@ -234,7 +248,6 @@ next to it. Anything yt-dlp supports works as a URL, not only YouTube.
 
 ## Roadmap
 
-- [ ] Playlists and channels: one `watch.md` per video plus an index
 - [ ] Speaker turns in the timeline (who said it)
 - [ ] `--find` by meaning, with a small local embedding model when one is installed
 - [ ] A Homebrew formula and `pipx install yt-ingest`
@@ -248,10 +261,10 @@ claude plugin validate .
 python3 tools/terminal_svg.py > docs/demo.svg
 ```
 
-The tests build two videos: one with hard cuts and captions, one with three code slides. They check
-that the cuts are found, repeats are dropped, each slide gets exactly one frame, the code is read
-(when tesseract is installed), `--find` lands on the right slide, and zoom returns frames exactly
-0.2 s apart. CI runs them on Linux and macOS with Python 3.9 and 3.13.
+The tests build their own videos: one with hard cuts and captions, one with three code slides, and
+a two-video course. They check that the cuts are found, repeats are dropped, each slide gets exactly
+one frame, the code is read (when tesseract is installed), `--find` lands on the right slide and on
+the right video of the course, and zoom returns frames exactly 0.2 s apart. CI runs them on Linux and macOS with Python 3.9 and 3.13.
 
 ## License
 

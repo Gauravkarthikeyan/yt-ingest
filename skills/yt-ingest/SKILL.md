@@ -4,7 +4,7 @@ description: Watch a YouTube video (or any video URL or local file) in seconds i
 license: MIT
 compatibility: Needs python3 (3.9+) and ffmpeg. URLs also need yt-dlp, or uv so it can run through uvx. Optional, used when installed - tesseract (reads text on screen) and faster-whisper or whisper (videos without captions).
 metadata:
-  version: "0.2.0"
+  version: "0.3.0"
   homepage: https://github.com/Gauravkarthikeyan/yt-ingest
 ---
 
@@ -25,6 +25,7 @@ The script is `scripts/yt_ingest.py` next to this file. Run it from the user's p
 | exact detail of a known range (a UI interaction, a code edit, a play) | `... URL --from 4:05 --to 4:20` |
 | code, slides or small text from the video | add `--hd` to any of the above |
 | only the words (a podcast, an interview) | `... URL --transcript-only` |
+| a whole playlist, channel or course | `... PLAYLIST_URL` (add `--find "words"` to search all of it) |
 
 `--find` does the full pass first, then ranks every caption line and every frame's on-screen
 text against the words, prints the top matches with timestamps, and zooms in on the best one
@@ -44,6 +45,8 @@ Everything goes to `./yt-ingest/<video-id>/`, and the command prints the exact p
 3. Open single frames in `frames/` when you need to read small text. On-screen text from OCR can
    have small errors (`kv[ key]`, a missing backslash): check it against the frame before quoting code.
 4. For `--find`, read `find-<words>.md` and the `zoom-<from>-<to>.md` it points to.
+5. For a playlist, read `index.md` first: one row per video and how each one starts. Then read
+   only the `watch.md` files of the videos that matter. Don't open every sheet of a 25-video course.
 
 Answer with timestamps (`at 4:05 ...`). On YouTube they are links that open the video at that second.
 
@@ -60,8 +63,10 @@ depends on motion or a short event, or when two neighbouring frames differ and y
 - `--lang de`: caption language. `--ocr-lang eng+deu`: languages for on-screen text.
 - `--whisper-model small`: a better (slower) model for videos without captions. The default is `base`.
 - `--no-ocr`, `--no-captions`: skip those steps. `--clean`: delete the downloaded video afterwards.
+- `--max-videos N`: for playlists and channels, how many videos to watch (default 25, newest first on channels).
 - `--out DIR`: a different output folder.
 - Local files work too: `yt_ingest.py talk.mp4`. A `talk.vtt` or `talk.srt` next to it is used as captions.
+  A `.txt` file with one URL or path per line is treated like a playlist.
 
 ## When it fails
 
