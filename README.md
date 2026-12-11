@@ -72,7 +72,10 @@ def put(key, value):
 ```
 ````
 
-On YouTube every timestamp is a link that opens the video at that second.
+On YouTube every timestamp is a link that opens the video at that second. When the captions mark a
+change of speaker (`>>` in YouTube's own captions, a dialogue dash or `ANNA:` in subtitle files), each
+turn starts its own line, with the name when there is one, so a podcast reads as a conversation and not
+as one long paragraph.
 
 ![Twelve frames from Big Buck Bunny on one contact sheet, each with its timestamp in the corner](docs/sheet-example.jpg)
 
@@ -254,13 +257,16 @@ next to it. Anything yt-dlp supports works as a URL, not only YouTube.
   to check against the frame before quoting code.
 - **It skims.** About one frame per 15 seconds plus changes means a two-second event in the middle of
   a static shot can fall between frames. That's what `--find` and zoom are for.
+- **Speakers come from the captions.** Turns only show when the captions mark them, and names only
+  when the captions give them. Whisper transcripts have no turns yet.
 - **Sound is invisible.** Music, tone of voice and sound effects don't reach the agent.
 - `--find` matches words, not meaning: "the part where it crashes" finds lines that say "crash".
 - Respect the rights on what you download. Everything stays on your machine.
 
 ## Roadmap
 
-- [ ] Speaker turns in the timeline (who said it)
+- [x] Speaker turns from the captions' own markers
+- [ ] Speaker turns for Whisper transcripts (telling voices apart)
 - [ ] `--find` by meaning, with a small local embedding model when one is installed
 - [x] `pipx install` / `uv tool install` from git, with yt-dlp bundled
 - [ ] A Homebrew formula and a PyPI release
