@@ -36,8 +36,27 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 VERSION = "0.3.0"
-SHEET_COLS, SHEET_ROWS = 4, 3
-CELL_W, CELL_H = 480, 270
+PER_SHEET = 12
+
+
+@dataclass(frozen=True)
+class Grid:
+    cols: int
+    cell_w: int
+    cell_h: int
+
+
+# Sheets follow the video's shape so a vertical Short isn't a sliver in a wide cell.
+WIDE = Grid(4, 480, 270)  # 4 x 3, 1920 x 810
+TALL = Grid(6, 270, 480)  # 6 x 2, 1620 x 960
+SQUARE = Grid(4, 360, 360)  # 4 x 3, 1440 x 1080
+
+
+def grid_for(width: int, height: int) -> Grid:
+    ratio = width / height if height else 16 / 9
+    return WIDE if ratio >= 1.2 else TALL if ratio <= 0.85 else SQUARE
+
+
 SCENE_CUT = 0.25  # ffmpeg scene score above which a keyframe counts as a new shot
 THUMB_W, THUMB_H = 64, 36  # grey thumbnails for comparing frames pixel by pixel
 PIXEL_MOVED = 24  # a thumbnail pixel "changed" when it moves more than this (0-255)
@@ -803,35 +822,42 @@ def find_moments(query: str, cues: list[Cue], frames: list[Keyframe], limit: int
 def contact_sheets(frames: list[Keyframe], out: Path, *, precise: bool) -> list[Path]:
     """12 frames per image, each labelled with its timestamp."""
     out.mkdir(parents=True, exist_ok=True)
-    per = SHEET_COLS * SHEET_ROWS
+    per = PER_SHEET
+    grid = WIDE
+    if frames:
+        probe = run([need("ffprobe", FFMPEG_HINT), "-v", "error", "-show_entries", "stream=width,height", "-of", "csv=p=0",
+                     str(frames[0].path)])  # fmt: skip
+        dims = [int(x) for x in re.findall(r"\d+", probe.stdout)[:2]]
+        if len(dims) == 2:
+            grid = grid_for(*dims)
     sheets: list[Path] = []
     for n, i in enumerate(range(0, len(frames), per), start=1):
         group = frames[i : i + per]
         target = out / f"sheet-{n:02d}.jpg"
-        if not _sheet(group, target, labels=True, precise=precise) and not _sheet(group, target, labels=False, precise=precise):
+        if not _sheet(group, target, grid, labels=True, precise=precise) and not _sheet(
+            group, target, grid, labels=False, precise=precise
+        ):
             raise IngestError(f"ffmpeg couldn't build {target.name}")
         sheets.append(target)
     return sheets
 
 
-def _sheet(group: list[Keyframe], target: Path, *, labels: bool, precise: bool) -> bool:
+def _sheet(group: list[Keyframe], target: Path, grid: Grid, *, labels: bool, precise: bool) -> bool:
     inputs: list[str] = []
     chains: list[str] = []
-    rows = (len(group) + SHEET_COLS - 1) // SHEET_COLS
+    cols, cw, ch = grid.cols, grid.cell_w, grid.cell_h
+    rows = (len(group) + cols - 1) // cols
     for k, f in enumerate(group):
         inputs += ["-i", str(f.path)]
-        chain = (
-            f"[{k}:v]scale={CELL_W}:{CELL_H}:force_original_aspect_ratio=decrease,"
-            f"pad={CELL_W}:{CELL_H}:(ow-iw)/2:(oh-ih)/2:color=black"
-        )
+        chain = f"[{k}:v]scale={cw}:{ch}:force_original_aspect_ratio=decrease,pad={cw}:{ch}:(ow-iw)/2:(oh-ih)/2:color=black"
         if labels:
             label = fmt_time(f.t, precise).replace(":", "\\:")
             chain += f",drawtext=text='{label}':x=8:y=8:fontsize=22:fontcolor=white:box=1:boxcolor=black@0.65:boxborderw=6"
         chains.append(chain + f"[c{k}]")
-    for k in range(len(group), rows * SHEET_COLS):  # blank cells on the last row
-        chains.append(f"color=c=black:s={CELL_W}x{CELL_H}:d=1[c{k}]")
-    cells = rows * SHEET_COLS
-    layout = "|".join(f"{(k % SHEET_COLS) * CELL_W}_{(k // SHEET_COLS) * CELL_H}" for k in range(cells))
+    for k in range(len(group), rows * cols):  # blank cells on the last row
+        chains.append(f"color=c=black:s={cw}x{ch}:d=1[c{k}]")
+    cells = rows * cols
+    layout = "|".join(f"{(k % cols) * cw}_{(k // cols) * ch}" for k in range(cells))
     graph = ";".join(chains) + ";" + "".join(f"[c{k}]" for k in range(cells)) + f"xstack=inputs={cells}:layout={layout}[out]"
     res = run(
         [
@@ -866,7 +892,7 @@ def write_report(
     src: Source, frames: list[Keyframe], sheets: list[Path], out: Path, *, zoom: tuple[float, float] | None, stats: dict
 ) -> Path:
     precise = zoom is not None
-    per = SHEET_COLS * SHEET_ROWS
+    per = PER_SHEET
     sheet_dir = sheets[0].parent.name if sheets else "sheets"
     lines = [f"# {src.title}", ""]
     meta = [

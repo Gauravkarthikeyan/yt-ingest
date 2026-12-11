@@ -187,8 +187,9 @@ has one line read with 80 %+ confidence, and then weaker lines in that block are
 code full of brackets reads at 30 to 50 % even when it's right. Indentation is rebuilt from where each
 line starts. Frames that look the same as the last one read reuse its text.
 
-**6. Write for a model.** 12 frames to a sheet (4 × 3, timestamp burned in) with one ffmpeg `xstack`
-per sheet, then `watch.md` with each frame's speech, screen text and chapter heading.
+**6. Write for a model.** 12 frames to a sheet with the timestamp burned in, one ffmpeg `xstack`
+per sheet. The grid follows the video's shape: 4 × 3 for widescreen, 6 × 2 tall cells for Shorts,
+TikToks and Reels, 4 × 3 squares for square video. Then comes `watch.md` with each frame's speech, screen text and chapter heading.
 
 ## Numbers
 

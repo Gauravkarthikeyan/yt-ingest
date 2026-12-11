@@ -374,6 +374,32 @@ class ListEndToEndTests(unittest.TestCase):
         self.assertIn("**deploy** at **0:04**", index)
 
 
+class GridTests(unittest.TestCase):
+    def test_sheet_shape_follows_the_video(self):
+        self.assertIs(yi.grid_for(1920, 1080), yi.WIDE)
+        self.assertIs(yi.grid_for(1080, 1920), yi.TALL)  # Shorts, TikTok, Reels
+        self.assertIs(yi.grid_for(1080, 1080), yi.SQUARE)
+        for g in (yi.WIDE, yi.TALL, yi.SQUARE):
+            self.assertEqual(yi.PER_SHEET % g.cols, 0)
+
+    @unittest.skipUnless(HAVE_FFMPEG, "needs ffmpeg")
+    def test_vertical_video_gets_tall_cells(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        video = tmp / "short.mp4"
+        subprocess.run(
+            ["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=s=360x640:d=10:r=10", "-g", "20",
+             "-pix_fmt", "yuv420p", "-y", str(video)],
+            check=True,
+        )  # fmt: skip
+        res = yi.ingest(yi.build_parser().parse_args([str(video), "--out", str(tmp / "out"), "--no-ocr"]))
+        probe = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "stream=width,height", "-of", "csv=p=0", str(res.sheets[0])],
+            capture_output=True, text=True, check=True,
+        )  # fmt: skip
+        self.assertEqual(probe.stdout.strip(), "1620,480")  # 6 tall cells, one row for 5 frames
+
+
 class FailureMessageTests(unittest.TestCase):
     def test_bot_check_suggests_cookies(self):
         msg = yi.explain_ytdlp_failure("ERROR: [youtube] abc: Sign in to confirm you're not a bot. Use --cookies")
