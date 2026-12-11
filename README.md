@@ -122,6 +122,17 @@ sudo apt install ffmpeg && pipx install yt-dlp   # Debian, Ubuntu
 winget install Gyan.FFmpeg yt-dlp.yt-dlp         # Windows
 ```
 
+**Or as a plain command**, for scripts and for agents that only run shell commands.
+This brings yt-dlp along, so you only need ffmpeg:
+
+```bash
+pipx install git+https://github.com/Gauravkarthikeyan/yt-ingest   # or: uv tool install git+https://...
+yt-ingest "https://youtu.be/..." --find "the part about caching"
+```
+
+`pipx install "yt-ingest[whisper] @ git+https://github.com/Gauravkarthikeyan/yt-ingest"` adds the
+speech-to-text fallback too.
+
 Two optional extras switch on by themselves once they're installed:
 
 ```bash
@@ -251,7 +262,8 @@ next to it. Anything yt-dlp supports works as a URL, not only YouTube.
 
 - [ ] Speaker turns in the timeline (who said it)
 - [ ] `--find` by meaning, with a small local embedding model when one is installed
-- [ ] A Homebrew formula and `pipx install yt-ingest`
+- [x] `pipx install` / `uv tool install` from git, with yt-dlp bundled
+- [ ] A Homebrew formula and a PyPI release
 
 ## Development
 
