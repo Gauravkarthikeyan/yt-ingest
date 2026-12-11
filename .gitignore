@@ -3,3 +3,6 @@ __pycache__/
 .ruff_cache/
 /yt-ingest/
 /site/dist/
+build/
+*.egg-info/
+dist/

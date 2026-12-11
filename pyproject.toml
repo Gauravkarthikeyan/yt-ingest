@@ -1,3 +1,43 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "yt-ingest"
+dynamic = ["version"]
+description = "Watch a video in seconds: keyframes, contact sheets, captions and on-screen text in one markdown file"
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Gaurav Karthik" }]
+requires-python = ">=3.9"
+# The script itself is stdlib only; yt-dlp is here so `pipx install` gives a
+# command that works on URLs straight away (it is found as `python -m yt_dlp`).
+dependencies = ["yt-dlp"]
+keywords = ["youtube", "video", "ffmpeg", "agent-skills", "claude-code"]
+classifiers = [
+    "Environment :: Console",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Topic :: Multimedia :: Video",
+]
+
+[project.optional-dependencies]
+whisper = ["faster-whisper", "numpy"]
+
+[project.scripts]
+yt-ingest = "yt_ingest:main"
+
+[project.urls]
+Homepage = "https://gauravkarthikeyan.github.io/yt-ingest/"
+Source = "https://github.com/Gauravkarthikeyan/yt-ingest"
+
+[tool.setuptools]
+py-modules = ["yt_ingest"]
+package-dir = { "" = "skills/yt-ingest/scripts" }
+
+[tool.setuptools.dynamic]
+version = { attr = "yt_ingest.VERSION" }
+
 [tool.ruff]
 line-length = 130
 target-version = "py39"
