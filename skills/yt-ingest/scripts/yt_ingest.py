@@ -209,7 +209,7 @@ def need(binary: str, hint: str) -> str:
     return path
 
 
-FFMPEG_HINT = "Install ffmpeg: `brew install ffmpeg`, `sudo apt install ffmpeg`, or `winget install ffmpeg`."
+FFMPEG_HINT = "Install ffmpeg: `brew install ffmpeg`, `sudo apt install ffmpeg`, or `winget install Gyan.FFmpeg`."
 
 
 def ytdlp_cmd() -> list[str]:
