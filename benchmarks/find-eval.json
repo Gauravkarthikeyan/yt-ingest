@@ -1,0 +1,108 @@
+{
+ "about": "A made-up 30-line talk (one line every 10 s) and ten questions worded differently from the speech. answers are line indexes; any of them counts.",
+ "lines": [
+  "Hi everyone, thanks for coming to this talk about building a database from scratch.",
+  "I'm going to start with why I even tried this in the first place.",
+  "Most of my career I used Postgres without knowing what happens inside it.",
+  "So the plan was simple: a key value store in a weekend, in Python.",
+  "The first version kept everything in a dictionary in memory.",
+  "That works until you pull the power cable, and then everything is gone.",
+  "So every write goes to a log file first, before it touches the dictionary.",
+  "But writing to a file doesn't mean it reached the disk.",
+  "The operating system keeps it in the page cache for a while.",
+  "You have to call fsync, and fsync is slow, around two milliseconds on my laptop.",
+  "So I batch writes together and sync once per batch, which is called group commit.",
+  "Throughput went from five hundred writes a second to forty thousand.",
+  "The log grows forever though, so you need compaction.",
+  "Compaction rewrites only the latest value of each key into a fresh file.",
+  "Then the old segments can be deleted.",
+  "Reads were the next problem: scanning the whole log is terrible.",
+  "I keep an in-memory hash index from key to file offset, like Bitcask does.",
+  "A read is now one seek, no matter how big the data gets.",
+  "The downside is every key has to fit in RAM.",
+  "For range queries you need sorted data, which is where LSM trees come in.",
+  "I didn't build that part yet, that's next month.",
+  "Let me show you the benchmark numbers.",
+  "On random reads it does about ninety thousand operations per second.",
+  "Postgres on the same machine did about thirty thousand for the same workload.",
+  "That's not a fair comparison, Postgres does far more for you.",
+  "Testing was the hardest part honestly.",
+  "I wrote a crash tester that kills the process at random points and checks nothing was lost.",
+  "It found three bugs in the first hour, all in the recovery code.",
+  "The code is on GitHub, it's about eight hundred lines.",
+  "Thanks for listening, happy to take questions."
+ ],
+ "questions": [
+  {
+   "q": "what happens if the machine loses power",
+   "answers": [
+    5,
+    6,
+    26
+   ]
+  },
+  {
+   "q": "why did they start this project",
+   "answers": [
+    1,
+    2
+   ]
+  },
+  {
+   "q": "how do writes get faster",
+   "answers": [
+    10,
+    11
+   ]
+  },
+  {
+   "q": "getting rid of old data on disk",
+   "answers": [
+    12,
+    13,
+    14
+   ]
+  },
+  {
+   "q": "looking up a value quickly",
+   "answers": [
+    16,
+    17
+   ]
+  },
+  {
+   "q": "memory limits of the design",
+   "answers": [
+    18
+   ]
+  },
+  {
+   "q": "comparison with an existing database",
+   "answers": [
+    23,
+    24
+   ]
+  },
+  {
+   "q": "how they made sure it is correct",
+   "answers": [
+    25,
+    26,
+    27
+   ]
+  },
+  {
+   "q": "where can I find the source",
+   "answers": [
+    28
+   ]
+  },
+  {
+   "q": "future plans",
+   "answers": [
+    19,
+    20
+   ]
+  }
+ ]
+}

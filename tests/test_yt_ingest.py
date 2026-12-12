@@ -244,6 +244,15 @@ class FindTests(unittest.TestCase):
     def test_exact_flag_turns_meaning_off(self):
         self.assertIsNone(yi.meaning_search(argparse.Namespace(exact=True)))
 
+    def test_paraphrase_eval_does_not_regress(self):
+        # benchmarks/find-eval.json; the README quotes these numbers (tools/find_eval.py prints them).
+        spec = importlib.util.spec_from_file_location("find_eval", ROOT / "tools" / "find_eval.py")
+        find_eval = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(find_eval)
+        first, top3, _ = find_eval.score()
+        self.assertGreaterEqual(first, 2)
+        self.assertGreaterEqual(top3, 4)
+
     def test_youtube_links(self):
         src = yi.Source(id="abc123", title="t", url="u", duration=60, youtube=True)
         self.assertEqual(src.link(245.7, "4:05"), "[4:05](https://youtu.be/abc123?t=245)")

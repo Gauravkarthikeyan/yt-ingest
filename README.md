@@ -98,7 +98,8 @@ finds "that works until you pull the power cable". A small sentence model (all-M
 90 MB, downloaded on first use, runs on the CPU) ranks every line, and lines that contain the exact
 words still get a bonus. On a 30-line test talk with ten questions worded differently from the
 speech, the right moment came first 5 times out of 10 and was in the top three all 10 times; words
-alone managed 2 and 4. `--exact` switches back to words only.
+alone managed 2 and 4 (the talk and questions are in `benchmarks/find-eval.json`; `python3
+tools/find_eval.py` reruns them). `--exact` switches back to words only.
 
 ### Or a whole course
 
