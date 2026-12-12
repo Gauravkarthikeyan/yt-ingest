@@ -223,7 +223,7 @@ footer { margin-top: clamp(64px, 10vw, 120px); padding: 26px 0 40px; border-top:
 <section class="wrap" aria-labelledby="find-h">
   <h2 id="find-h">Ask for the moment. Get the frames.</h2>
   <div class="prose">
-    <p>Below is a 32-second test talk I generated: a synthetic voice over four code slides. yt-ingest had no captions to work with, so Whisper transcribed it, and tesseract read the code off each slide. Search it the way <code>--find</code> does: every spoken line and every screen of text is ranked, rare words count more, and the best match is what your agent zooms into. Point it at a playlist or a channel and it searches every video at once.</p>
+    <p>Below is a 32-second test talk I generated: a synthetic voice over four code slides. yt-ingest had no captions to work with, so Whisper transcribed it, and tesseract read the code off each slide. Search it the way <code>--find</code> does: every spoken line and every screen of text is ranked, rare words count more, and the best match is what your agent zooms into. Install fastembed and it matches by meaning too, so “what if the power goes out” finds the line about a crash; this page only matches words. Point it at a playlist or a channel and it searches every video at once.</p>
   </div>
   <form class="find" id="findform" role="search">
     <label for="q">Search the talk</label>
@@ -336,7 +336,7 @@ yt-ingest talk.mp4</code></pre>
   <h2 id="lim-h">What it can't do yet</h2>
   <ul class="limits">
     <li>YouTube blocks many cloud servers with a bot check. On your own machine it works; elsewhere, pass <code>--cookies-from-browser</code> or a downloaded file.</li>
-    <li>Speech-to-text and on-screen text need faster-whisper and tesseract installed. Without them you still get frames and captions.</li>
+    <li>Speech-to-text, on-screen text and search by meaning need faster-whisper, tesseract and fastembed installed. Without them you still get frames, captions and search by words.</li>
     <li>OCR'd code has small slips, like a space in <code>kv[ key]</code>. The skill tells the agent to check against the frame before quoting it.</li>
     <li>It skims. A two-second event inside a long static shot can fall between frames, which is why the skill tells the agent to zoom.</li>
     <li>Music, sound effects and tone of voice don't reach the agent.</li>
