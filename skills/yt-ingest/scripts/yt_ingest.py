@@ -791,8 +791,9 @@ def transcribe(audio: Path, out: Path, *, model: str, lang: str | None) -> list[
 
 _WORD = re.compile(r"[a-z0-9]+")
 _STOP = set(
-    "a an and are as at be but by do does for from how i in is it of on or so that the then this to was we what when where "
-    "which who why with you".split()
+    "a about an and are as at be been but by can could did do does for from had has have he her his how i if in into is it "
+    "its me my our she so than that the their them then there these they this those to us was we were what when where "
+    "which who why will with would you your".split()
 )
 
 
@@ -808,18 +809,77 @@ class Hit:
     text: str
 
 
-def find_moments(query: str, cues: list[Cue], frames: list[Keyframe], limit: int = 5) -> list[Hit]:
+MEANING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
+MEANING_FLOOR = 0.2  # cosine below this is "not about that" (off-topic queries measured 0.04-0.13)
+WORD_BONUS = 0.25  # an exact word match still beats a loose paraphrase
+
+
+def _embedder():
+    """Similarity by meaning when fastembed is installed (pip install "yt-ingest[meaning]"), else None."""
+    try:
+        from fastembed import TextEmbedding
+    except ImportError:
+        return None
+    import numpy as np
+
+    model = TextEmbedding(MEANING_MODEL)
+
+    def similarity(query: str, texts: list[str]) -> list[float]:
+        """Cosine similarity of the query to each text."""
+        vecs = np.array(list(model.embed([query] + texts)), dtype="float32")
+        vecs /= np.linalg.norm(vecs, axis=1, keepdims=True) + 1e-9
+        return [float(x) for x in vecs[1:] @ vecs[0]]
+
+    return similarity
+
+
+def meaning_search(args: argparse.Namespace):
+    """The embedder for --find, unless --exact asks for words only or it can't load."""
+    if getattr(args, "exact", False):
+        return None
+    try:
+        return _embedder()
+    except Exception as e:  # first use downloads the model; offline is fine, words still work
+        print(f"yt-ingest: search by meaning unavailable, matching words only ({type(e).__name__}: {e})", file=sys.stderr)
+        return None
+
+
+def find_moments(query: str, cues: list[Cue], frames: list[Keyframe], limit: int = 5, *, embed=None) -> list[Hit]:
     """Rank every caption line and every frame's on-screen text against the query.
-    Rarer words count more, a word prefix counts as a match (deploy ~ deployed),
-    words in the lines just before and after count half for a line that matches
-    by itself (a sentence split across two captions still ranks), and the exact
-    phrase gets a bonus."""
+
+    Words: rarer words count more, a word prefix counts as a match (deploy ~ deployed),
+    words in the lines just before and after count half for a line that matches by
+    itself (a sentence split across two captions still ranks), and the exact phrase
+    gets a bonus. With an embedder, lines are ranked by meaning first and word
+    matches add a bonus, so "when the power goes out" finds "pull the power cable"."""
     said = [Hit(c.start, 0.0, "said", c.text) for c in cues]
     shown = [Hit(f.t, 0.0, "on screen", f.text) for f in frames if f.text]
     docs = said + shown
-    terms = _terms(query)
-    if not terms or not docs:
+    if not docs or not query.strip():
         return []
+    lex = _word_scores(query, docs, len(said))
+    if embed is not None:
+        sims = embed(query, [re.sub(r"\s+", " ", d.text)[:500] for d in docs])
+        top = max(lex) or 1.0
+        for d, sim, w in zip(docs, sims, lex):
+            d.where += ", by meaning"
+            d.score = sim + WORD_BONUS * w / top if sim >= MEANING_FLOOR or w > 0 else 0.0
+    else:
+        for d, w in zip(docs, lex):
+            d.score = w
+    hits: list[Hit] = []
+    for d in sorted((d for d in docs if d.score > 0), key=lambda d: (-d.score, d.t)):
+        if all(abs(d.t - h.t) > 6 for h in hits):
+            hits.append(d)
+        if len(hits) == limit:
+            break
+    return hits
+
+
+def _word_scores(query: str, docs: list[Hit], n_said: int) -> list[float]:
+    terms = _terms(query)
+    if not terms:
+        return [0.0] * len(docs)
     toks = [set(_terms(d.text)) for d in docs]
 
     def has(tokset: set[str], term: str) -> bool:
@@ -828,25 +888,22 @@ def find_moments(query: str, cues: list[Cue], frames: list[Keyframe], limit: int
 
     idf = {t: math.log(1 + len(docs) / (1 + sum(has(ts, t) for ts in toks))) for t in terms}
     phrase = " ".join(_WORD.findall(query.lower()))
+    scores = []
     for k, (d, ts) in enumerate(zip(docs, toks)):
         near: set[str] = set()
-        if k < len(said):
+        if k < n_said:
             for n in (k - 1, k + 1):
-                if 0 <= n < len(said):
+                if 0 <= n < n_said:
                     near |= toks[n]
         own = [t for t in terms if has(ts, t)]
         if not own:  # neighbours only boost a line that matches by itself
+            scores.append(0.0)
             continue
-        d.score = sum(idf[t] for t in own) + sum(0.5 * idf[t] for t in terms if t not in own and has(near, t))
+        score = sum(idf[t] for t in own) + sum(0.5 * idf[t] for t in terms if t not in own and has(near, t))
         if phrase and phrase in " ".join(_WORD.findall(d.text.lower())):
-            d.score *= 1.5
-    hits: list[Hit] = []
-    for d in sorted((d for d in docs if d.score > 0), key=lambda d: (-d.score, d.t)):
-        if all(abs(d.t - h.t) > 6 for h in hits):
-            hits.append(d)
-        if len(hits) == limit:
-            break
-    return hits
+            score *= 1.5
+        scores.append(score)
+    return scores
 
 
 def contact_sheets(frames: list[Keyframe], out: Path, *, precise: bool) -> list[Path]:
@@ -1170,9 +1227,14 @@ def ingest(args: argparse.Namespace) -> Result:
                 src.video_offset = section[0]
         t = lap("download", t)
 
-    if not src.captions and not args.no_captions and not zoom and asr_backend():
+    # A transcript from an earlier run counts even when speech-to-text is no longer installed.
+    whisper_cache = work / f"whisper-{args.whisper_model}.json"
+    if not src.captions and not args.no_captions and not zoom and (asr_backend() or whisper_cache.exists()):
         audio = src.audio or (src.video if is_file else None)
-        if audio and not has_audio(audio):
+        if whisper_cache.exists():
+            src.captions = transcribe(whisper_cache, work, model=args.whisper_model, lang=args.lang)
+            src.caption_kind = f"whisper ({args.whisper_model}, from an earlier run)" if src.captions else ""
+        elif audio and not has_audio(audio):
             src.caption_kind = "none (no audio track)"
         elif audio:
             try:
@@ -1237,7 +1299,7 @@ def ingest(args: argparse.Namespace) -> Result:
     report = write_report(src, frames, sheets, work, zoom=zoom, stats=stats)
     result = Result(report, src, frames, sheets)
     if args.find and not zoom:
-        result.hits = find_moments(args.find, src.captions, frames)
+        result.hits = find_moments(args.find, src.captions, frames, embed=meaning_search(args))
         if result.hits:
             best = result.hits[0].t
             zoom_in = {"find": None, "start": max(0.0, best - 2), "end": best + 12, "frames": None}
@@ -1326,7 +1388,7 @@ def ingest_list(args: argparse.Namespace) -> ListResult:
         # time axis so the ranking's "same moment" check never merges two videos.
         cues = [Cue(c.start + i * VIDEO_SPACING, c.end, c.text) for i, r in enumerate(results) for c in r.source.captions]
         frames = [dataclasses.replace(f, t=f.t + i * VIDEO_SPACING) for i, r in enumerate(results) for f in r.frames]
-        for h in find_moments(args.find, cues, frames):
+        for h in find_moments(args.find, cues, frames, embed=meaning_search(args)):
             i = int(h.t // VIDEO_SPACING)
             out.hits.append((results[i], dataclasses.replace(h, t=h.t - i * VIDEO_SPACING)))
         if out.hits:
@@ -1389,10 +1451,14 @@ def write_find(res: Result, query: str, work: Path) -> Path:
         lines += ["Nothing said or shown matches. Read `watch.md` and look at the sheets instead.", ""]
     else:
         zoom = res.zoom.report.name if res.zoom else ""
-        lines += [f"Best match zoomed in frame by frame: `{zoom}` (and its sheets).", "", "## Matches", ""]
+        lines += [f"Best match zoomed in frame by frame: `{zoom}` (and its sheets).", ""]
+        if "by meaning" in res.hits[0].where:
+            lines += ["Ranked by meaning, with exact words counting extra. These are the closest moments, not proof",
+                      "the video covers it: check the zoomed frames before you answer.", ""]  # fmt: skip
+        lines += ["## Matches", ""]
         for h in res.hits:
             snippet = re.sub(r"\s+", " ", h.text)[:240]
-            lines.append(f"- **{res.source.link(h.t, fmt_time(h.t))}** ({h.where}, score {h.score:.1f}): {snippet}")
+            lines.append(f"- **{res.source.link(h.t, fmt_time(h.t))}** ({h.where}, score {h.score:.2f}): {snippet}")
         lines.append("")
     path = work / f"find-{slug(query.lower())[:40]}.md"
     path.write_text("\n".join(lines), encoding="utf-8")
@@ -1429,6 +1495,7 @@ def build_parser() -> argparse.ArgumentParser:
         "or a .txt file with one URL or path per line",
     )
     p.add_argument("--find", metavar="WORDS", help="find where this is said or shown, then zoom in on the best match")
+    p.add_argument("--exact", action="store_true", help="--find: match words only, even when search by meaning is installed")
     p.add_argument("--from", dest="start", type=parse_time, help="zoom: start of the range (90, 1:30, 1:02:03)")
     p.add_argument("--to", dest="end", type=parse_time, help="zoom: end of the range")
     p.add_argument("--fps", type=float, help="zoom: frames per second to decode (default: ~36 frames over the range, max 10/s)")

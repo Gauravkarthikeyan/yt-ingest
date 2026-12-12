@@ -220,6 +220,30 @@ class FindTests(unittest.TestCase):
     def test_no_match(self):
         self.assertEqual(yi.find_moments("kubernetes", self.cues, []), [])
 
+    @staticmethod
+    def fake_meaning(table):
+        """Stands in for the embedder: a similarity per line, looked up by a word in it."""
+        return lambda query, texts: [next((v for k, v in table.items() if k in t), 0.0) for t in texts]
+
+    def test_meaning_finds_a_paraphrase_words_miss(self):
+        query = "what if the program dies"
+        self.assertEqual(yi.find_moments(query, self.cues, []), [])
+        embed = self.fake_meaning({"crashes": 0.52, "Welcome": 0.15, "Fsync": 0.3})
+        hits = yi.find_moments(query, self.cues, [], embed=embed)
+        self.assertEqual([h.t for h in hits], [8.0, 16.0])  # 0.15 is under the floor: dropped
+        self.assertEqual(hits[0].where, "said, by meaning")
+
+    def test_exact_words_still_count_with_meaning(self):
+        # The paraphrase is a bit closer, but the line that says the words wins.
+        embed = self.fake_meaning({"Docker": 0.30, "crashes": 0.35})
+        self.assertEqual(yi.find_moments("docker", self.cues, [], embed=embed)[0].t, 24.0)
+
+    def test_meaning_finds_nothing_off_topic(self):
+        self.assertEqual(yi.find_moments("chocolate cake", self.cues, [], embed=self.fake_meaning({"Welcome": 0.1})), [])
+
+    def test_exact_flag_turns_meaning_off(self):
+        self.assertIsNone(yi.meaning_search(argparse.Namespace(exact=True)))
+
     def test_youtube_links(self):
         src = yi.Source(id="abc123", title="t", url="u", duration=60, youtube=True)
         self.assertEqual(src.link(245.7, "4:05"), "[4:05](https://youtu.be/abc123?t=245)")
