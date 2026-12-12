@@ -23,6 +23,7 @@ classifiers = [
 
 [project.optional-dependencies]
 whisper = ["faster-whisper", "numpy"]
+meaning = ["fastembed"]
 
 [project.scripts]
 yt-ingest = "yt_ingest:main"

@@ -2,7 +2,7 @@
 name: yt-ingest
 description: Watch a YouTube video (or any video URL or local file) in seconds instead of only reading its transcript. Pulls the keyframes that matter into timestamped contact sheets, lines up what is said with each frame, reads code and slides on screen, transcribes videos that have no captions, and can find a moment by what is said or shown and zoom in on it frame by frame. Use when the user shares a video link or file, asks what happens, is shown, said or written on screen in a video, wants a video summarised, or needs the code, slides, UI, diagram or exact moment from a video.
 license: MIT
-compatibility: Needs python3 (3.9+) and ffmpeg. URLs also need yt-dlp, or uv so it can run through uvx. Optional, used when installed - tesseract (reads text on screen) and faster-whisper or whisper (videos without captions).
+compatibility: Needs python3 (3.9+) and ffmpeg. URLs also need yt-dlp, or uv so it can run through uvx. Optional, used when installed - tesseract (reads text on screen) faster-whisper or whisper (videos without captions), and fastembed (find by meaning).
 metadata:
   version: "0.4.0"
   homepage: https://github.com/Gauravkarthikeyan/yt-ingest
@@ -30,7 +30,9 @@ The script is `scripts/yt_ingest.py` next to this file. Run it from the user's p
 `--find` does the full pass first, then ranks every caption line and every frame's on-screen
 text against the words, prints the top matches with timestamps, and zooms in on the best one
 frame by frame. Use the words the video would actually say or show ("fsync", "docker compose",
-"rate limit") rather than a description of them.
+"rate limit") rather than a description of them. If fastembed is installed it also matches by
+meaning; `find-*.md` then says so, and the matches are the closest moments, not proof: check the
+zoomed frames before you answer. `--exact` matches words only.
 
 ## Read the output
 

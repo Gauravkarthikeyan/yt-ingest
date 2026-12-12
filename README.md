@@ -93,6 +93,13 @@ more, `deploy` matches `deployed`, the exact phrase gets a bonus), prints the to
 timestamps, and then zooms in on the best one: every frame from 2 seconds before to 12 after.
 Your agent asks "where does she add the retry?" and gets the answer frame by frame.
 
+With `pip install fastembed` it also searches by meaning: "what happens when the power goes out"
+finds "that works until you pull the power cable". A small sentence model (all-MiniLM-L6-v2, about
+90 MB, downloaded on first use, runs on the CPU) ranks every line, and lines that contain the exact
+words still get a bonus. On a 30-line test talk with ten questions worded differently from the
+speech, the right moment came first 5 times out of 10 and was in the top three all 10 times; words
+alone managed 2 and 4. `--exact` switches back to words only.
+
 ### Or a whole course
 
 ```bash
@@ -135,14 +142,15 @@ yt-ingest "https://youtu.be/..." --find "the part about caching"
 jq '.frames[] | select(.on_screen) | .t' yt-ingest/*/watch.json   # every moment with code or slides on it
 ```
 
-`pipx install "yt-ingest[whisper] @ git+https://github.com/Gauravkarthikeyan/yt-ingest"` adds the
-speech-to-text fallback too.
+`pipx install "yt-ingest[whisper,meaning] @ git+https://github.com/Gauravkarthikeyan/yt-ingest"` adds
+the speech-to-text fallback and search by meaning too.
 
 Two optional extras switch on by themselves once they're installed:
 
 ```bash
 brew install tesseract          # or: sudo apt install tesseract-ocr   → reads code and slides
 pip install faster-whisper      # → transcribes videos that have no captions
+pip install fastembed           # → --find by meaning, not only by words
 ```
 
 **Any agent** (Claude Code, Codex, Cursor, Gemini CLI, OpenCode, Copilot and the
@@ -217,6 +225,7 @@ Measured on the 4-core Linux container I develop in. Run it on your own videos a
 | same, with tesseract and faster-whisper installed | + OCR on 40 frames (4.5 s), + whisper finding no speech (2.1 s) | 10.1 s |
 | same, zoom on 10 s | 36 frames, video already local | 1.9 s |
 | test talk, 0:32, no captions | whisper `base` (3.2 s), OCR (0.3 s), scan, sheets | 4.1 s |
+| `--find` by meaning over 900 caption lines | model load 0.7 s, embed and rank | 3.2 s |
 
 The scan step against the obvious alternatives, same 360p file, best of three:
 
@@ -236,6 +245,7 @@ four sheets come to about 5,500 tokens; the same forty sent one by one at 640 ×
 | Flag | What it does |
 |---|---|
 | `--find "words"` | find where it's said or shown, then zoom in on the best match (across a whole playlist too) |
+| `--exact` | `--find` by words only, even with fastembed installed |
 | `--max-videos 10` | playlists and channels: how many videos to watch (default 25) |
 | `--from 4:05 --to 4:20` | zoom: every frame of that range (`--fps` to choose the rate, max 10/s by default) |
 | `--frames 30` | how many frames the first pass keeps |
@@ -262,14 +272,16 @@ next to it. Anything yt-dlp supports works as a URL, not only YouTube.
 - **Speakers come from the captions.** Turns only show when the captions mark them, and names only
   when the captions give them. Whisper transcripts have no turns yet.
 - **Sound is invisible.** Music, tone of voice and sound effects don't reach the agent.
-- `--find` matches words, not meaning: "the part where it crashes" finds lines that say "crash".
+- Without fastembed, `--find` matches words: "the part where it crashes" finds lines that say "crash".
+  With it, results are the closest moments, not proof the video covers the topic: an off-topic
+  question usually comes back empty, but not always ("football results" matched a benchmark line).
 - Respect the rights on what you download. Everything stays on your machine.
 
 ## Roadmap
 
 - [x] Speaker turns from the captions' own markers
 - [ ] Speaker turns for Whisper transcripts (telling voices apart)
-- [ ] `--find` by meaning, with a small local embedding model when one is installed
+- [x] `--find` by meaning, with a small local embedding model when one is installed
 - [x] `pipx install` / `uv tool install` from git, with yt-dlp bundled
 - [ ] A Homebrew formula and a PyPI release
 
