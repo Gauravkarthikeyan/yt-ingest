@@ -80,7 +80,8 @@ depends on motion or a short event, or when two neighbouring frames differ and y
   `--cookies-from-browser chrome` (or firefox, safari, edge), and ask the user which browser they
   are logged into if that fails. On a server, ask the user to download the video and pass the file.
 - **ffmpeg or yt-dlp not found**: show the user the install command from the error. Don't install
-  system packages without asking.
+  system packages without asking. `... --check` lists every part (ffmpeg, yt-dlp, tesseract,
+  speech-to-text, fastembed), whether it was found, and how to install the missing ones.
 - **"Speech: none"**: the video has no captions. If `watch.md` says no speech-to-text is installed,
   tell the user `pip install faster-whisper` adds it. Meanwhile, rely on the sheets and on-screen text.
 - **"Text on screen: not read"**: tesseract isn't installed (`brew install tesseract`,

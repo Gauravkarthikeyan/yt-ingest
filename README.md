@@ -146,7 +146,8 @@ jq '.frames[] | select(.on_screen) | .t' yt-ingest/*/watch.json   # every moment
 `pipx install "yt-ingest[whisper,meaning] @ git+https://github.com/Gauravkarthikeyan/yt-ingest"` adds
 the speech-to-text fallback and search by meaning too.
 
-Two optional extras switch on by themselves once they're installed:
+Three optional extras switch on by themselves once they're installed (`yt-ingest --check` shows
+which ones it found):
 
 ```bash
 brew install tesseract          # or: sudo apt install tesseract-ocr   → reads code and slides
@@ -247,6 +248,7 @@ four sheets come to about 5,500 tokens; the same forty sent one by one at 640 ×
 |---|---|
 | `--find "words"` | find where it's said or shown, then zoom in on the best match (across a whole playlist too) |
 | `--exact` | `--find` by words only, even with fastembed installed |
+| `--check` | list what's installed (ffmpeg, yt-dlp, tesseract, speech-to-text, fastembed), what each turns on, and how to add the rest |
 | `--max-videos 10` | playlists and channels: how many videos to watch (default 25) |
 | `--from 4:05 --to 4:20` | zoom: every frame of that range (`--fps` to choose the rate, max 10/s by default) |
 | `--frames 30` | how many frames the first pass keeps |
