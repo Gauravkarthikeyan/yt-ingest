@@ -1491,6 +1491,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument(
         "source",
+        nargs="?",
         help="a YouTube (or any yt-dlp supported) URL, a playlist or channel URL, a local video file, "
         "or a .txt file with one URL or path per line",
     )
@@ -1515,12 +1516,69 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--cookies", type=Path, help="a Netscape-format cookies.txt file")
     p.add_argument("--clean", action="store_true", help="delete the downloaded video afterwards (zoom will re-download)")
+    p.add_argument("--check", action="store_true", help="show which tools are installed and what each one turns on, then exit")
     p.add_argument("--version", action="version", version=f"yt-ingest {VERSION}")
     return p
 
 
+@dataclass
+class Part:
+    name: str
+    found: str  # where or which version; "" when missing
+    gives: str
+    install: str
+    required: bool = False
+
+
+def _module(name: str) -> str:
+    import importlib.util
+
+    try:
+        spec = importlib.util.find_spec(name)
+    except (ImportError, ValueError):
+        return ""
+    return "python module" if spec else ""
+
+
+def check_parts() -> list[Part]:
+    """What is installed, without running a video. Cheap enough to call any time."""
+    try:
+        ytdlp = " ".join(ytdlp_cmd())
+    except IngestError:
+        ytdlp = ""
+    whisper = _module("faster_whisper") and "faster-whisper" or (shutil.which("whisper") and "whisper CLI") or ""
+    ffmpeg = "`brew install ffmpeg`, `sudo apt install ffmpeg` or `winget install Gyan.FFmpeg`"
+    return [
+        Part("ffmpeg", shutil.which("ffmpeg") or "", "everything: keyframes, sheets, zoom", ffmpeg, required=True),
+        Part("ffprobe", shutil.which("ffprobe") or "", "video length and shape (comes with ffmpeg)", ffmpeg, True),
+        Part("yt-dlp", ytdlp, "URLs, playlists and captions (local files work without it)",
+             "`pipx install yt-dlp`, `brew install yt-dlp`, or install uv"),
+        Part("tesseract", shutil.which("tesseract") or "", "reading code and slides on screen",
+             "`brew install tesseract` or `sudo apt install tesseract-ocr`"),
+        Part("speech-to-text", whisper, "transcribing videos that have no captions", "`pip install faster-whisper`"),
+        Part("fastembed", _module("fastembed"), "--find by meaning, not only by words", "`pip install fastembed`"),
+    ]  # fmt: skip
+
+
+def print_check(parts: list[Part]) -> int:
+    print(f"yt-ingest {VERSION} · python {sys.version.split()[0]}\n")
+    for part in parts:
+        mark = "ok  " if part.found else ("MISSING" if part.required else "--  ")
+        print(f"{mark:<8}{part.name:<16}{part.gives}")
+        print(f"{'':<24}{part.found if part.found else 'install: ' + part.install}")
+    missing = [p.name for p in parts if p.required and not p.found]
+    ready = "Ready. Optional parts switch on as soon as they're installed."
+    print("\n" + (f"Can't run without {', '.join(missing)}." if missing else ready))
+    return 1 if missing else 0
+
+
 def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.check:
+        return print_check(check_parts())
+    if not args.source:
+        parser.error("give a video URL, a file or a playlist (or --check)")
     try:
         if is_list_source(args.source):
             if args.start is not None or args.end is not None:

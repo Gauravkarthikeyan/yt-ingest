@@ -501,6 +501,31 @@ class OutlineTests(unittest.TestCase):
         self.assertEqual(yi.outline([yi.Cue(0, 1, "hi")], 300, lambda t, label: label), [])
 
 
+class CheckTests(unittest.TestCase):
+    def run_check(self, path):
+        env = {"PATH": path, "PYTHONNOUSERSITE": "1"}
+        return subprocess.run([sys.executable, str(SCRIPT), "--check"], capture_output=True, text=True, env=env)
+
+    @unittest.skipUnless(HAVE_FFMPEG, "needs ffmpeg")
+    def test_ready_with_ffmpeg(self):
+        r = self.run_check(str(Path(shutil.which("ffmpeg")).parent))
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertRegex(r.stdout, r"ok +ffmpeg")
+        self.assertIn("Ready.", r.stdout)
+
+    def test_missing_ffmpeg_says_how_to_install(self):
+        r = self.run_check(tempfile.mkdtemp())
+        self.assertEqual(r.returncode, 1)
+        self.assertRegex(r.stdout, r"MISSING ffmpeg")
+        self.assertIn("install: `brew install ffmpeg`", r.stdout)
+        self.assertIn("Can't run without ffmpeg, ffprobe.", r.stdout)
+
+    def test_no_source_is_a_usage_error(self):
+        r = subprocess.run([sys.executable, str(SCRIPT)], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("--check", r.stderr)
+
+
 class FailureMessageTests(unittest.TestCase):
     def test_bot_check_suggests_cookies(self):
         msg = yi.explain_ytdlp_failure("ERROR: [youtube] abc: Sign in to confirm you're not a bot. Use --cookies")
