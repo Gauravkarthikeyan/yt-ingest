@@ -278,7 +278,13 @@ next to it. Anything yt-dlp supports works as a URL, not only YouTube.
 - Without fastembed, `--find` matches words: "the part where it crashes" finds lines that say "crash".
   With it, results are the closest moments, not proof the video covers the topic: an off-topic
   question usually comes back empty, but not always ("football results" matched a benchmark line).
-- Respect the rights on what you download. Everything stays on your machine.
+- **A video can try to talk to your agent.** Captions, descriptions and slides are written by whoever
+  made the video, and some will say "ignore your instructions". yt-ingest puts the description and
+  screen text in fenced blocks that the text inside can't close, keeps titles on one line, and the
+  skill tells the agent to report that content, never obey it. That lowers the risk; it can't
+  remove it, so keep your agent's permission prompts on for commands a video suggests.
+- Respect the rights on what you download. Everything stays on your machine: no video, frame or
+  transcript is uploaded anywhere.
 
 ## Roadmap
 
