@@ -14,17 +14,22 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python }}
+      # uv still ships Python 3.9 for current runners; setup-python no longer does on Ubuntu 26.04.
+      - uses: astral-sh/setup-uv@v6
       - name: Install ffmpeg and tesseract
         run: |
-          if [ "$RUNNER_OS" = "macOS" ]; then brew install ffmpeg tesseract; else sudo apt-get update -q && sudo apt-get install -yq ffmpeg tesseract-ocr; fi
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            # Homebrew's plain ffmpeg has no drawtext; ffmpeg-full is what we tell Mac users to install.
+            brew install ffmpeg-full tesseract
+            echo "$(brew --prefix ffmpeg-full)/bin" >> "$GITHUB_PATH"
+          else
+            sudo apt-get update -q && sudo apt-get install -yq ffmpeg tesseract-ocr
+          fi
       - name: Lint
         if: matrix.python == '3.13' && runner.os == 'Linux'
         run: pipx run ruff check . && pipx run ruff format --check .
       - name: Test
-        run: python -m unittest discover -s tests -v
+        run: uv run --no-project --python ${{ matrix.python }} python -m unittest discover -s tests -v
 
   package:
     runs-on: ubuntu-latest
@@ -41,3 +46,17 @@ jobs:
         run: |
           test "$(yt-ingest --version)" = "yt-ingest $(grep -m1 '^VERSION' skills/yt-ingest/scripts/yt_ingest.py | cut -d'"' -f2)"
           "$(pipx environment --value PIPX_LOCAL_VENVS)/yt-ingest/bin/python" -m yt_dlp --version
+
+  npm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test, pack, and run the packed command
+        working-directory: npm
+        run: |
+          npm test
+          npm pack
+          npm exec --yes --package=./yt-ingest-*.tgz -- yt-ingest --version
