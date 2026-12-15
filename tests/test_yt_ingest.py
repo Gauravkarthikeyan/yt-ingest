@@ -1,5 +1,7 @@
 import argparse
+import contextlib
 import importlib.util
+import io
 import json
 import shutil
 import subprocess
@@ -573,11 +575,15 @@ class CheckTests(unittest.TestCase):
         self.assertIn("Ready.", r.stdout)
 
     def test_missing_ffmpeg_says_how_to_install(self):
-        r = self.run_check(tempfile.mkdtemp())
-        self.assertEqual(r.returncode, 1)
-        self.assertRegex(r.stdout, r"MISSING ffmpeg")
-        self.assertIn("install: `brew install ffmpeg-full`", r.stdout)
-        self.assertIn("Can't run without ffmpeg, ffprobe.", r.stdout)
+        # In-process, so a Homebrew ffmpeg-full at its fixed path (macOS CI) can be hidden too.
+        out = io.StringIO()
+        with mock.patch.object(yi, "FFMPEG_KEGS", []), mock.patch.object(yi.shutil, "which", return_value=None), \
+                mock.patch.object(yi, "has_drawtext", return_value=False), contextlib.redirect_stdout(out):  # fmt: skip
+            code = yi.print_check(yi.check_parts())
+        self.assertEqual(code, 1)
+        self.assertRegex(out.getvalue(), r"MISSING ffmpeg")
+        self.assertIn("install: `brew install ffmpeg-full`", out.getvalue())
+        self.assertIn("Can't run without ffmpeg, ffprobe.", out.getvalue())
 
     def test_no_source_is_a_usage_error(self):
         r = subprocess.run([sys.executable, str(SCRIPT)], capture_output=True, text=True)

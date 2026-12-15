@@ -58,5 +58,5 @@ jobs:
         working-directory: npm
         run: |
           npm test
-          npm pack
-          npm exec --yes --package=./yt-ingest-*.tgz -- yt-ingest --version
+          tgz="$(npm pack --silent | tail -n 1)"
+          npm exec --yes --package="./$tgz" -- yt-ingest --version
