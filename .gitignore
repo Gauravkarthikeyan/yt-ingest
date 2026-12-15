@@ -6,3 +6,6 @@ __pycache__/
 build/
 *.egg-info/
 dist/
+npm/py/
+npm/*.tgz
+node_modules/
