@@ -9,12 +9,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # macOS runs in macos.yml (weekly and on demand): Mac runners were often not handed out
+        # at all, and a cancelled job shouldn't turn every push red.
         os: [ubuntu-latest]
         python: ["3.9", "3.13"]
-        # One macOS job: with two, the second sat in the queue until GitHub cancelled it.
-        include:
-          - os: macos-latest
-            python: "3.13"
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -22,15 +20,9 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - name: Install ffmpeg and tesseract
         run: |
-          if [ "$RUNNER_OS" = "macOS" ]; then
-            # Homebrew's plain ffmpeg has no drawtext; ffmpeg-full is what we tell Mac users to install.
-            brew install ffmpeg-full tesseract
-            echo "$(brew --prefix ffmpeg-full)/bin" >> "$GITHUB_PATH"
-          else
-            sudo apt-get update -q && sudo apt-get install -yq ffmpeg tesseract-ocr
-          fi
+          sudo apt-get update -q && sudo apt-get install -yq ffmpeg tesseract-ocr
       - name: Lint
-        if: matrix.python == '3.13' && runner.os == 'Linux'
+        if: matrix.python == '3.13'
         run: pipx run ruff check . && pipx run ruff format --check .
       - name: Test
         run: uv run --no-project --python ${{ matrix.python }} python -m unittest discover -s tests -v
