@@ -23,6 +23,7 @@ import argparse
 import concurrent.futures
 import dataclasses
 import difflib
+import functools
 import html
 import json
 import math
@@ -300,14 +301,40 @@ def run(cmd: list[str], *, timeout: float | None = None) -> subprocess.Completed
     return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
 
 
+# Homebrew's `ffmpeg` is built without freetype, so it has no drawtext and the sheets would
+# lose their timestamps. `ffmpeg-full` has it but is keg-only (not on PATH): use it if it's there.
+FFMPEG_KEGS = [Path("/opt/homebrew/opt/ffmpeg-full/bin"), Path("/usr/local/opt/ffmpeg-full/bin")]
+
+
+def find_tool(binary: str) -> str | None:
+    if binary in ("ffmpeg", "ffprobe"):
+        for keg in FFMPEG_KEGS:
+            if (keg / binary).is_file():
+                return str(keg / binary)
+    return shutil.which(binary)
+
+
+@functools.cache
+def has_drawtext() -> bool:
+    """Whether this ffmpeg can print the timestamps on the sheets."""
+    path = find_tool("ffmpeg")
+    if not path:
+        return False
+    out = subprocess.run([path, "-hide_banner", "-filters"], capture_output=True, text=True, timeout=30).stdout
+    return re.search(r"\sdrawtext\s", out) is not None
+
+
+DRAWTEXT_HINT = "macOS: `brew install ffmpeg-full` (yt-ingest finds it by itself); Linux and Windows builds have it"
+
+
 def need(binary: str, hint: str) -> str:
-    path = shutil.which(binary)
+    path = find_tool(binary)
     if not path:
         raise IngestError(f"{binary} not found. {hint}")
     return path
 
 
-FFMPEG_HINT = "Install ffmpeg: `brew install ffmpeg`, `sudo apt install ffmpeg`, or `winget install Gyan.FFmpeg`."
+FFMPEG_HINT = "Install ffmpeg: `brew install ffmpeg-full`, `sudo apt install ffmpeg`, or `winget install Gyan.FFmpeg`."
 
 
 def ytdlp_cmd() -> list[str]:
@@ -921,7 +948,7 @@ def contact_sheets(frames: list[Keyframe], out: Path, *, precise: bool) -> list[
     for n, i in enumerate(range(0, len(frames), per), start=1):
         group = frames[i : i + per]
         target = out / f"sheet-{n:02d}.jpg"
-        if not _sheet(group, target, grid, labels=True, precise=precise) and not _sheet(
+        if not (has_drawtext() and _sheet(group, target, grid, labels=True, precise=precise)) and not _sheet(
             group, target, grid, labels=False, precise=precise
         ):
             raise IngestError(f"ffmpeg couldn't build {target.name}")
@@ -1055,6 +1082,12 @@ def write_report(
     ]
     if sheets:
         lines += ["## Sheets", ""]
+        if not has_drawtext():
+            lines += [
+                "No timestamps on the sheets: this ffmpeg has no drawtext filter. Frames run left to right, top to",
+                f"bottom, in the order of the timeline below. ({DRAWTEXT_HINT}.)",
+                "",
+            ]
         for n, s in enumerate(sheets):
             group = frames[n * per : (n + 1) * per]
             lines.append(f"- `{s.parent.name}/{s.name}`: {fmt_time(group[0].t, precise)} to {fmt_time(group[-1].t, precise)}")
@@ -1574,10 +1607,11 @@ def check_parts() -> list[Part]:
     except IngestError:
         ytdlp = ""
     whisper = _module("faster_whisper") and "faster-whisper" or (shutil.which("whisper") and "whisper CLI") or ""
-    ffmpeg = "`brew install ffmpeg`, `sudo apt install ffmpeg` or `winget install Gyan.FFmpeg`"
+    ffmpeg = "`brew install ffmpeg-full`, `sudo apt install ffmpeg` or `winget install Gyan.FFmpeg`"
     return [
-        Part("ffmpeg", shutil.which("ffmpeg") or "", "everything: keyframes, sheets, zoom", ffmpeg, required=True),
-        Part("ffprobe", shutil.which("ffprobe") or "", "video length and shape (comes with ffmpeg)", ffmpeg, True),
+        Part("ffmpeg", find_tool("ffmpeg") or "", "everything: keyframes, sheets, zoom", ffmpeg, required=True),
+        Part("ffprobe", find_tool("ffprobe") or "", "video length and shape (comes with ffmpeg)", ffmpeg, True),
+        Part("drawtext", "in this ffmpeg" if has_drawtext() else "", "timestamps printed on the sheets", DRAWTEXT_HINT),
         Part("yt-dlp", ytdlp, "URLs, playlists and captions (local files work without it)",
              "`pipx install yt-dlp`, `brew install yt-dlp`, or install uv"),
         Part("tesseract", shutil.which("tesseract") or "", "reading code and slides on screen",

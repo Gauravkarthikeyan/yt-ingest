@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "skills" / "yt-ingest" / "scripts" / "yt_ingest.py"
@@ -16,7 +17,8 @@ yi = importlib.util.module_from_spec(spec)
 sys.modules["yt_ingest"] = yi
 spec.loader.exec_module(yi)
 
-HAVE_FFMPEG = bool(shutil.which("ffmpeg") and shutil.which("ffprobe"))
+HAVE_FFMPEG = bool(yi.find_tool("ffmpeg") and yi.find_tool("ffprobe"))
+HAVE_DRAWTEXT = HAVE_FFMPEG and yi.has_drawtext()
 
 
 class TimeTests(unittest.TestCase):
@@ -349,7 +351,7 @@ class EndToEndTests(unittest.TestCase):
         self.assertNotIn("Traceback", r.stderr)
 
 
-@unittest.skipUnless(HAVE_FFMPEG, "needs ffmpeg")
+@unittest.skipUnless(HAVE_DRAWTEXT, "needs ffmpeg with drawtext to draw the slides")
 class SlidesEndToEndTests(unittest.TestCase):
     """Three code slides, 6 s each: repeats dropped, each slide kept, text read."""
 
@@ -532,6 +534,32 @@ class UntrustedContentTests(unittest.TestCase):
         self.assertEqual(md.count("\n## Timeline\n"), 2)  # the real heading, and the quoted one inside the fence
 
 
+class DrawtextTests(unittest.TestCase):
+    @unittest.skipUnless(HAVE_FFMPEG, "needs ffmpeg")
+    def test_sheets_without_drawtext_say_so(self):
+        # Homebrew's ffmpeg has no drawtext: the sheets still get built, and watch.md says they carry no times.
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        frame = tmp / "f.jpg"
+        subprocess.run([yi.find_tool("ffmpeg"), "-loglevel", "error", "-f", "lavfi", "-i", "color=c=red:s=64x36",
+                        "-frames:v", "1", str(frame)], check=True)  # fmt: skip
+        frames = [yi.Keyframe(0.0, 0, frame)]
+        with mock.patch.object(yi, "has_drawtext", return_value=False):
+            sheets = yi.contact_sheets(frames, tmp / "sheets", precise=False)
+            md = yi.write_report(yi.Source(id="x", title="t", url=None, duration=1), frames, sheets, tmp, zoom=None,
+                                 stats={"scanned": 1, "cuts": 0, "timings": {}}).read_text()  # fmt: skip
+        self.assertTrue(sheets[0].exists())
+        self.assertIn("No timestamps on the sheets", md)
+
+    def test_prefers_homebrew_ffmpeg_full(self):
+        keg = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, keg, ignore_errors=True)
+        (keg / "ffmpeg").write_text("")
+        with mock.patch.object(yi, "FFMPEG_KEGS", [keg]):
+            self.assertEqual(yi.find_tool("ffmpeg"), str(keg / "ffmpeg"))
+            self.assertEqual(yi.find_tool("ffprobe"), shutil.which("ffprobe"))  # not in the keg: PATH
+
+
 class CheckTests(unittest.TestCase):
     def run_check(self, path):
         env = {"PATH": path, "PYTHONNOUSERSITE": "1"}
@@ -548,7 +576,7 @@ class CheckTests(unittest.TestCase):
         r = self.run_check(tempfile.mkdtemp())
         self.assertEqual(r.returncode, 1)
         self.assertRegex(r.stdout, r"MISSING ffmpeg")
-        self.assertIn("install: `brew install ffmpeg`", r.stdout)
+        self.assertIn("install: `brew install ffmpeg-full`", r.stdout)
         self.assertIn("Can't run without ffmpeg, ffprobe.", r.stdout)
 
     def test_no_source_is_a_usage_error(self):
