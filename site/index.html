@@ -208,7 +208,7 @@ footer { margin-top: clamp(64px, 10vw, 120px); padding: 26px 0 40px; border-top:
 <div class="wrap hero">
   <h1>Let your agent watch the video.</h1>
   <p class="lede">Transcripts miss everything on screen: the slide, the code, the bug, the goal. yt-ingest gives your coding agent the moments where the picture changes as timestamped contact sheets, with what is said and what is written on screen lined up underneath. Ask for a moment and it zooms in frame by frame. <strong>A 10-minute film takes 7.5 seconds.</strong></p>
-  <div class="cmd"><code id="cmd">npx skills add Gauravkarthikeyan/yt-ingest</code><button type="button" data-copy="cmd">Copy</button></div>
+  <div class="cmd"><code id="cmd">npx yt-ingest</code><button type="button" data-copy="cmd">Copy</button></div>
   <p class="alt">Works in Claude Code, Codex, Cursor, Gemini CLI and anything else that reads Agent Skills. Needs python3 and ffmpeg.</p>
 
   <figure class="proof">
@@ -313,8 +313,8 @@ footer { margin-top: clamp(64px, 10vw, 120px); padding: 26px 0 40px; border-top:
   <div class="install">
     <div>
       <h3>Any agent</h3>
-      <p>The skills CLI installs into Claude Code, Codex, Cursor, Gemini CLI, OpenCode and more.</p>
-      <pre><code>npx skills add Gauravkarthikeyan/yt-ingest</code></pre>
+      <p>Installs into Claude Code, Codex, Cursor, Gemini CLI, OpenCode and more, then checks your setup.</p>
+      <pre><code>npx yt-ingest</code></pre>
     </div>
     <div>
       <h3>Claude Code plugin</h3>
@@ -329,7 +329,7 @@ footer { margin-top: clamp(64px, 10vw, 120px); padding: 26px 0 40px; border-top:
 yt-ingest talk.mp4</code></pre>
     </div>
   </div>
-  <p class="alt" style="margin-top:22px">You also need ffmpeg, and for the skill, yt-dlp for URLs: <code>brew install ffmpeg yt-dlp</code>. With <a href="https://docs.astral.sh/uv/">uv</a> installed, yt-dlp runs through <code>uvx</code> on its own.</p>
+  <p class="alt" style="margin-top:22px">You also need ffmpeg, and for the skill, yt-dlp for URLs: <code>brew install ffmpeg-full yt-dlp</code>. With <a href="https://docs.astral.sh/uv/">uv</a> installed, yt-dlp runs through <code>uvx</code> on its own.</p>
 </section>
 
 <section class="wrap" aria-labelledby="lim-h">

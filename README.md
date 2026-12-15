@@ -17,7 +17,7 @@
 </p>
 
 ```bash
-npx skills add Gauravkarthikeyan/yt-ingest
+npx yt-ingest
 ```
 
 Paste a video link into Claude Code, Codex, Cursor or Gemini CLI and ask what's on screen at the
@@ -125,11 +125,20 @@ python3 yt_ingest.py URL --from 5:30 --to 5:40
 
 ## Install
 
+```bash
+npx yt-ingest
+```
+
+That installs the skill into the coding agents on your machine (Claude Code, Codex, Cursor, Gemini
+CLI, OpenCode, Copilot and the [rest the skills CLI knows](https://github.com/vercel-labs/skills)),
+then shows what's installed and what's missing. The same package also runs the tool directly:
+`npx yt-ingest talk.mp4`, `npx yt-ingest URL --find "auth"`.
+
 You need **python3** (3.9+) and **ffmpeg**. For URLs you also need **yt-dlp**, or
 [uv](https://docs.astral.sh/uv/) installed, in which case yt-ingest runs yt-dlp through `uvx`.
 
 ```bash
-brew install ffmpeg yt-dlp                       # macOS
+brew install ffmpeg-full yt-dlp                  # macOS (plain `ffmpeg` can't print timestamps on the sheets)
 sudo apt install ffmpeg && pipx install yt-dlp   # Debian, Ubuntu
 winget install Gyan.FFmpeg yt-dlp.yt-dlp         # Windows
 ```
@@ -155,8 +164,7 @@ pip install faster-whisper      # → transcribes videos that have no captions
 pip install fastembed           # → --find by meaning, not only by words
 ```
 
-**Any agent** (Claude Code, Codex, Cursor, Gemini CLI, OpenCode, Copilot and the
-[rest the skills CLI knows](https://github.com/vercel-labs/skills)):
+**Straight through the skills CLI**, if you'd rather skip the wrapper (same result):
 
 ```bash
 npx skills add Gauravkarthikeyan/yt-ingest
