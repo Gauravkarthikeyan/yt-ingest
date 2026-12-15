@@ -59,7 +59,7 @@ def grid_for(width: int, height: int) -> Grid:
 
 
 SCENE_CUT = 0.25  # ffmpeg scene score above which a keyframe counts as a new shot
-THUMB_W, THUMB_H = 64, 36  # grey thumbnails for comparing frames pixel by pixel
+THUMB_W, THUMB_H = 160, 90  # grey thumbnails: big enough that a one-word edit on a slide counts as a change
 PIXEL_MOVED = 24  # a thumbnail pixel "changed" when it moves more than this (0-255)
 DUPLICATE = 0.004  # under 0.4 % of pixels changed: the same picture, not worth a frame
 STATIC_VIDEO = 0.02  # median change under 2 %: slides, a screen recording or a still camera

@@ -355,12 +355,13 @@ class EndToEndTests(unittest.TestCase):
 
 @unittest.skipUnless(HAVE_DRAWTEXT, "needs ffmpeg with drawtext to draw the slides")
 class SlidesEndToEndTests(unittest.TestCase):
-    """Three code slides, 6 s each: repeats dropped, each slide kept, text read."""
+    """Four code slides, 6 s each: repeats dropped, each slide kept, text read.
+    The last two differ by one word, which a 64x36 thumbnail can't see."""
 
     @classmethod
     def setUpClass(cls):
         cls.tmp = Path(tempfile.mkdtemp())
-        slides = ["def put(key, value):", "def put(key, value):\n    os.fsync(fd)", "docker run tinykv"]
+        slides = ["def put(key, value):", "def put(key, value):\n    os.fsync(fd)", "docker run tinykv", "docker stop tinykv"]
         parts = []
         for i, text in enumerate(slides):
             (cls.tmp / f"s{i}.txt").write_text(text)
@@ -387,10 +388,10 @@ class SlidesEndToEndTests(unittest.TestCase):
     def test_one_frame_per_slide(self):
         args = yi.build_parser().parse_args([str(self.video), "--out", str(self.tmp / "out"), "--no-captions"])
         res = yi.ingest(args)
-        self.assertEqual([round(f.t) for f in res.frames], [0, 6, 12])
+        self.assertEqual([round(f.t) for f in res.frames], [0, 6, 12, 18])
         md = res.report.read_text()
         self.assertIn("Looks like slides", md)
-        self.assertEqual(md.count("new on screen"), 2)
+        self.assertEqual(md.count("new on screen"), 3)
         if yi.ocr_available():
             self.assertIn("fsync", md)
             hits = yi.find_moments("fsync", [], res.frames)
