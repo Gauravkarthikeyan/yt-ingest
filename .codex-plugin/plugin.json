@@ -1,0 +1,27 @@
+{
+  "name": "yt-ingest",
+  "version": "0.5.0",
+  "description": "Let your agent watch a video in seconds: keyframes, timestamped contact sheets and captions in one markdown file, plus frame-by-frame zoom.",
+  "author": { "name": "Gaurav Karthik" },
+  "homepage": "https://gauravkarthikeyan.github.io/yt-ingest/",
+  "repository": "https://github.com/Gauravkarthikeyan/yt-ingest",
+  "license": "MIT",
+  "keywords": ["youtube", "video", "ffmpeg", "yt-dlp", "vision", "skill"],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "yt-ingest",
+    "shortDescription": "Watch any video in seconds",
+    "longDescription": "yt-ingest turns a YouTube link or a local video into one markdown file: keyframes picked by scene change, timestamped contact sheets, captions or a local transcript, and text read off the screen. Ask where something is said or shown and it zooms in frame by frame. Everything runs on your machine with ffmpeg and yt-dlp.",
+    "developerName": "Gaurav Karthik",
+    "category": "Developer Tools",
+    "capabilities": ["Read"],
+    "websiteURL": "https://github.com/Gauravkarthikeyan/yt-ingest",
+    "composerIcon": "./.claude-plugin/icon.png",
+    "logo": "./.claude-plugin/icon.png",
+    "defaultPrompt": [
+      "Watch https://www.youtube.com/watch?v=aqz-KE-bpKQ and tell me what happens",
+      "Where in this talk do they explain fsync? <link>",
+      "Read the code on screen at 4:10 in ~/Movies/demo.mp4"
+    ]
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "name": "yt-ingest",
+  "interface": { "displayName": "yt-ingest" },
+  "plugins": [
+    {
+      "name": "yt-ingest",
+      "source": { "source": "url", "url": "https://github.com/Gauravkarthikeyan/yt-ingest.git" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Developer Tools"
+    }
+  ]
+}
