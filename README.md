@@ -177,6 +177,19 @@ npx skills add Gauravkarthikeyan/yt-ingest
 /plugin install yt-ingest@yt-ingest
 ```
 
+**Codex plugin**: add this repo as a marketplace, then install yt-ingest from the Plugins
+Directory.
+
+```bash
+codex plugin marketplace add Gauravkarthikeyan/yt-ingest
+```
+
+**claude.ai**: upload `yt-ingest.skill` under Settings → Capabilities → Skills. Tagged releases
+will carry it; until the first one, build it yourself with `python3 tools/build_skill.py` (it
+lands in `dist/`). On claude.ai the skill runs in Claude's own sandbox, so whether it can fetch a
+YouTube link depends on that sandbox's network settings. An uploaded video file always works
+there. I haven't tested this path end to end yet.
+
 **By hand**: copy `skills/yt-ingest/` into your agent's skills folder (`~/.claude/skills/`,
 `.agents/skills/`, ...). It's one Markdown file and one Python file.
 
@@ -301,6 +314,8 @@ next to it. Anything yt-dlp supports works as a URL, not only YouTube.
 - [x] `--find` by meaning, with a small local embedding model when one is installed
 - [x] `pipx install` / `uv tool install` from git, with yt-dlp bundled
 - [ ] A Homebrew formula and a PyPI release
+- [x] Codex plugin manifest and a claude.ai upload bundle
+- [x] One frame per slide in slide decks, even when a slide changes only a word
 
 ## Development
 
