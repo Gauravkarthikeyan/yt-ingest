@@ -1,0 +1,31 @@
+name: release
+
+# Push a tag like v0.6.0 (matching VERSION in the script) and this attaches
+# yt-ingest.skill, the claude.ai upload bundle, to a GitHub release.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  skill-bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Tag matches the script's VERSION
+        run: |
+          version="$(grep -m1 '^VERSION' skills/yt-ingest/scripts/yt_ingest.py | cut -d'"' -f2)"
+          test "v$version" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME but VERSION is $version"; exit 1; }
+      - name: Unit tests
+        run: python -m unittest tests.test_build_skill -v
+      - name: Build the bundle
+        run: python tools/build_skill.py
+      - name: Release with the bundle attached
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/yt-ingest.skill --title "$GITHUB_REF_NAME" --generate-notes

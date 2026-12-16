@@ -42,6 +42,10 @@ jobs:
         run: |
           test "$(yt-ingest --version)" = "yt-ingest $(grep -m1 '^VERSION' skills/yt-ingest/scripts/yt_ingest.py | cut -d'"' -f2)"
           "$(pipx environment --value PIPX_LOCAL_VENVS)/yt-ingest/bin/python" -m yt_dlp --version
+      - name: claude.ai upload bundle builds
+        run: |
+          python tools/build_skill.py
+          test "$(unzip -Z1 dist/yt-ingest.skill)" = "$(printf 'yt-ingest/SKILL.md\nyt-ingest/scripts/yt_ingest.py')"
 
   npm:
     runs-on: ubuntu-latest
