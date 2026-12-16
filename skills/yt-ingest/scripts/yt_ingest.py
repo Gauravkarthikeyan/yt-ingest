@@ -242,9 +242,11 @@ def drop_repeats(frames: list[Keyframe], thumbs: list[bytes]) -> tuple[list[Keyf
     return kept, static
 
 
-def auto_budget(duration: float) -> int:
-    """About one frame per 15 s of video, between 12 and 72."""
-    return max(12, min(72, round(duration / 15)))
+def auto_budget(duration: float, screens: int = 0) -> int:
+    """About one frame per 15 s of video, between 12 and 72. Slides and screen
+    recordings pass their count of distinct screens: a slide that changes after
+    8 s is still a slide, so each one gets a frame, up to the same 72."""
+    return max(12, min(72, max(round(duration / 15), screens)))
 
 
 def choose_frames(frames: list[Keyframe], budget: int, duration: float, anchors: list[float] = ()) -> list[Keyframe]:
@@ -1340,7 +1342,9 @@ def ingest(args: argparse.Namespace) -> Result:
             unique, stats["static"] = drop_repeats(frames, gray_thumbs(frames))
             stats["dupes"] = len(frames) - len(unique)
             anchors = [float(c.get("start_time", 0)) for c in src.chapters]
-            frames = choose_frames(unique, args.frames or auto_budget(src.duration), src.duration, anchors)
+            frames = choose_frames(
+                unique, args.frames or auto_budget(src.duration, len(unique) if stats["static"] else 0), src.duration, anchors
+            )
         t = lap("frames", t)
         thumbs = gray_thumbs(frames)
         frames = _keep(frames, work / ("frames" if not zoom else f"zoom-{_stamp(zoom[0])}-{_stamp(zoom[1])}"), precise=bool(zoom))
@@ -1561,7 +1565,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--to", dest="end", type=parse_time, help="zoom: end of the range")
     p.add_argument("--fps", type=float, help="zoom: frames per second to decode (default: ~36 frames over the range, max 10/s)")
     p.add_argument("--max-videos", type=int, default=25, help="playlists and lists: watch at most this many (default: 25)")
-    p.add_argument("--frames", type=int, help="how many frames to keep (default: ~1 per 15 s, 12 to 72)")
+    p.add_argument("--frames", type=int, help="how many frames to keep (default: ~1 per 15 s, or one per slide, 12 to 72)")
     p.add_argument("--hd", action="store_true", help="720p frames instead of 360p: for slides, code and small text")
     p.add_argument("--lang", help="caption language (default: the video's own language, else en)")
     p.add_argument("--out", default="yt-ingest", help="output folder (default: ./yt-ingest)")

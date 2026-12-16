@@ -74,7 +74,7 @@ depends on motion or a short event, or when two neighbouring frames differ and y
 
 ## Other options
 
-- `--frames N`: how many frames the first pass keeps (default about duration / 15, from 12 to 72).
+- `--frames N`: how many frames the first pass keeps (default about duration / 15, or one per distinct slide or screen, from 12 to 72).
 - `--lang de`: caption language. `--ocr-lang eng+deu`: languages for on-screen text.
 - `--whisper-model small`: a better (slower) model for videos without captions. The default is `base`.
 - `--no-ocr`, `--no-captions`: skip those steps. `--clean`: delete the downloaded video afterwards.

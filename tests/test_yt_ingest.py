@@ -153,6 +153,10 @@ class ChooseFramesTests(unittest.TestCase):
         self.assertEqual(yi.auto_budget(30), 12)
         self.assertEqual(yi.auto_budget(600), 40)
         self.assertEqual(yi.auto_budget(4 * 3600), 72)
+        # slides: one frame per distinct screen, under the same 72 cap
+        self.assertEqual(yi.auto_budget(240, screens=24), 24)
+        self.assertEqual(yi.auto_budget(240, screens=5), 16)
+        self.assertEqual(yi.auto_budget(600, screens=300), 72)
 
 
 def tsv(rows):
