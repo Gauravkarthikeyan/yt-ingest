@@ -263,6 +263,36 @@ a 1920 × 810 sheet is downscaled to about 1568 × 661 and costs around 1,400 to
 four sheets come to about 5,500 tokens; the same forty sent one by one at 640 × 360 would be about
 12,300. Other models price images differently, but the ratio holds roughly.
 
+## Against claude-video
+
+[claude-video](https://github.com/bradautomates/claude-video)'s `/watch` is the most popular skill I
+know of that does this, and it's good: careful about privacy, honest docs, an optional Gemini mode that
+watches the whole video for you. I ran both on the same two files, locally, with
+[`benchmarks/head_to_head.py`](benchmarks/head_to_head.py): Big Buck Bunny, and a generated
+4-minute lecture of 24 slides (dark background, a 44 px title and a 22 px line of body text each).
+claude-video 0.3.2 ran its local engine at its default detail, with no speech fallback.
+
+| | Big Buck Bunny, 9:56 | 24-slide lecture, 4:00 |
+|---|---|---|
+| **yt-ingest** | 11.6 s · 4 sheets · ~4,600 image tokens | 6.1 s · 24 of 24 slide titles readable |
+| **claude-video** | **4.7 s** · 100 frames · ~19,700 image tokens | 5.4 s · 1 frame · 1 of 24 |
+
+- **It's faster on footage.** Most of the gap is yt-ingest reading the screen and listening for
+  speech, which claude-video skipped here: those took about 6.5 s on this file in my earlier runs,
+  so without them the two are close (an estimate, not measured in this run).
+- **It hands the agent about 4x more image tokens** for the same video, because it sends single
+  frames instead of sheets.
+- **On slides it keeps one frame.** Its scene pass finds too few changes on a dark deck, falls back
+  to even sampling, and a 16 × 16 duplicate check merges every slide into the first. yt-ingest had
+  the same kind of bug until this week: its 64 × 36 check kept 2 of the 24.
+- **Where yt-ingest is weaker:** at sheet size only 11 of the 24 small body lines are readable (open
+  a single frame or rerun with `--hd`), and only 15 of the 24 titles made it into the text report.
+
+One run each on a 4-core Linux container; token counts use Anthropic's estimate above. The full
+table, with bytes and report sizes, is in
+[`benchmarks/head-to-head-2026-12-18.md`](benchmarks/head-to-head-2026-12-18.md). Run it on your
+machine: `python3 benchmarks/head_to_head.py --claude-video <checkout> your-video.mp4`.
+
 ## Options
 
 | Flag | What it does |
