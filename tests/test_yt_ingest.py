@@ -357,6 +357,26 @@ class EndToEndTests(unittest.TestCase):
         self.assertNotIn("Traceback", r.stderr)
 
 
+class ScreenTextReportTests(unittest.TestCase):
+    def test_slides_from_one_template_keep_their_new_lines(self):
+        a = "05 MAPLE\nToday we look at the maple case, see note amber248 for details."
+        b = "06 COBALT\nToday we look at the cobalt case, see note amber285 for details."
+        out = "\n".join(yi.screen_text(b, a))
+        self.assertIn("changed lines", out)
+        self.assertIn("06 COBALT", out)
+        self.assertIn("amber285", out)
+
+    def test_one_new_line_of_code_shows_only_that_line(self):
+        a = "def put(key, value):\n    f.write(key)\n    f.write(value)"
+        b = a + "\n    os.fsync(f)"
+        out = yi.screen_text(b, a)
+        self.assertIn("    os.fsync(f)", out)
+        self.assertNotIn("def put(key, value):", out)
+
+    def test_a_different_screen_is_shown_whole(self):
+        self.assertEqual(yi.screen_text("docker run tinykv", "def put(key, value):")[1], "On screen:")
+
+
 @unittest.skipUnless(HAVE_DRAWTEXT, "needs ffmpeg with drawtext to draw the slides")
 class SlidesEndToEndTests(unittest.TestCase):
     """Four code slides, 6 s each: repeats dropped, each slide kept, text read.
@@ -398,6 +418,7 @@ class SlidesEndToEndTests(unittest.TestCase):
         self.assertEqual(md.count("new on screen"), 3)
         if yi.ocr_available():
             self.assertIn("fsync", md)
+            self.assertIn("docker stop tinykv", md)
             hits = yi.find_moments("fsync", [], res.frames)
             self.assertEqual(round(hits[0].t), 6)
 

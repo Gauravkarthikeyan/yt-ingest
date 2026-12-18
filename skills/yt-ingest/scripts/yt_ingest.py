@@ -1000,6 +1000,17 @@ def _sheet(group: list[Keyframe], target: Path, grid: Grid, *, labels: bool, pre
 # ------------------------------------------------------------------------- write
 
 
+def screen_text(text: str, last: str) -> list[str]:
+    """Report lines for what a frame shows. A screen that is mostly the last one
+    (a new line of code, a slide from the same template) gets only its new lines,
+    so nothing new is lost and nothing old is repeated."""
+    if difflib.SequenceMatcher(None, text, last).ratio() < 0.85:
+        return ["", "On screen:", *_fenced(text)]
+    seen = set(last.splitlines())
+    new = [ln for ln in text.splitlines() if ln not in seen]
+    return ["", "On screen, changed lines:", *_fenced("\n".join(new))] if new else []
+
+
 def text_between(cues: list[Cue], start: float, end: float) -> str:
     """What was said in [start, end). Each speaker turn starts a new line."""
     return _join_turns([c for c in cues if start <= c.start < end])
@@ -1136,8 +1147,8 @@ def write_report(
         )
         if said:
             lines += ["> " + ln for ln in said.split("\n")]
-        if f.text and difflib.SequenceMatcher(None, f.text, last_text).ratio() < 0.85:
-            lines += ["", "On screen:", *_fenced(f.text)]
+        if f.text and f.text != last_text:
+            lines += screen_text(f.text, last_text)
             last_text = f.text
         lines.append("")
     if src.captions and not frames:
