@@ -286,7 +286,9 @@ claude-video 0.3.2 ran its local engine at its default detail, with no speech fa
   to even sampling, and a 16 × 16 duplicate check merges every slide into the first. yt-ingest had
   the same kind of bug until this week: its 64 × 36 check kept 2 of the 24.
 - **Where yt-ingest is weaker:** at sheet size only 11 of the 24 small body lines are readable (open
-  a single frame or rerun with `--hd`), and only 15 of the 24 titles made it into the text report.
+  a single frame or rerun with `--hd`). The text report carried only 15 of the 24 titles in this run,
+  because it skipped screens too similar to the last one; it now prints their new lines, so all 24
+  titles and body lines are there.
 
 One run each on a 4-core Linux container; token counts use Anthropic's estimate above. The full
 table, with bytes and report sizes, is in
