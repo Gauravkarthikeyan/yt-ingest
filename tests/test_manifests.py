@@ -17,6 +17,10 @@ class ManifestTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(load(path)["version"], VERSION)
 
+    def test_skill_front_matter_version_matches(self):
+        front = (ROOT / "skills/yt-ingest/SKILL.md").read_text().split("---")[1]
+        self.assertIn(f'version: "{VERSION}"', front)
+
     def test_codex_manifest_has_what_codex_requires(self):
         m = load(".codex-plugin/plugin.json")
         self.assertTrue(m["name"] and m["description"] and m["author"]["name"])

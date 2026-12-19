@@ -4,7 +4,7 @@ description: Watch a YouTube video (or any video URL or local file) in seconds i
 license: MIT
 compatibility: Needs python3 (3.9+) and ffmpeg. URLs also need yt-dlp, or uv so it can run through uvx. Optional, used when installed - tesseract (reads text on screen) faster-whisper or whisper (videos without captions), and fastembed (find by meaning).
 metadata:
-  version: "0.5.0"
+  version: "0.6.0"
   homepage: https://github.com/Gauravkarthikeyan/yt-ingest
 ---
 
