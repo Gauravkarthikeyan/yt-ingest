@@ -152,6 +152,15 @@ tr.total td { border-bottom: 2px solid var(--ink); font-weight: 700; }
 .install p { margin: 0 0 12px; font-size: 15px; color: var(--ink-2); }
 pre { margin: 0; background: var(--code-bg); color: var(--code-ink); padding: 14px 16px; border-radius: 6px; overflow-x: auto; line-height: 1.6; }
 
+/* comparison */
+table.vs { max-width: 760px; }
+table.vs th { text-align: left; font-weight: 600; font-size: 14px; color: var(--ink-2); padding: 0 0 8px; border-bottom: 1px solid var(--ink); }
+table.vs th + th, table.vs td + td { padding-left: 20px; }
+table.vs td:last-child { text-align: left; white-space: normal; }
+table.vs td:first-child { font-weight: 700; white-space: nowrap; }
+.vsnotes { max-width: var(--measure); padding-left: 1.1em; margin-top: 22px; }
+.vsnotes li { margin-bottom: 8px; }
+
 .limits { padding-left: 1.1em; max-width: var(--measure); }
 .limits li { margin-bottom: 10px; }
 
@@ -283,7 +292,7 @@ footer { margin-top: clamp(64px, 10vw, 120px); padding: 26px 0 40px; border-top:
   <ol class="steps">
     <li><h3>Fetch less</h3><p>yt-dlp pulls the smallest 360p video-only stream over 8 connections while the captions download next to it.</p></li>
     <li><h3>Decode almost nothing</h3><p>One ffmpeg pass with <code>-skip_frame nokey</code> decodes keyframes only and prints a scene score for each.</p></li>
-    <li><h3>Pick like an editor</h3><p>Shot changes first, strongest first. Then the widest gaps in time get filled, about one frame per 15 seconds.</p></li>
+    <li><h3>Pick like an editor</h3><p>Shot changes first, strongest first. Then the widest gaps in time get filled, about one frame per 15 seconds, or one per slide when the video is a deck.</p></li>
     <li><h3>Read and write</h3><p>tesseract reads code and slides, Whisper covers videos without captions, and <code>watch.md</code> pairs every frame with what is said and shown.</p></li>
   </ol>
   <p class="zoomline">When a moment needs a closer look, the agent runs <code>--from 5:30 --to 5:40</code> and gets every frame of that range, up to ten per second, from the file it already has. That took 1.9 seconds for the ten seconds on this page.</p>
@@ -308,6 +317,24 @@ footer { margin-top: clamp(64px, 10vw, 120px); padding: 26px 0 40px; border-top:
   </div>
 </section>
 
+<section class="wrap" id="vs" aria-labelledby="vs-h">
+  <h2 id="vs-h">Same two files, the other skill</h2>
+  <p class="prose">claude-video's <code>/watch</code> is the most popular skill I know of that does this, and it's careful work. I ran both locally on Big Buck Bunny and on a generated four-minute lecture of 24 slides, one run each.</p>
+  <table class="vs">
+    <thead><tr><th scope="col"></th><th scope="col">Big Buck Bunny, 9:56</th><th scope="col">24-slide lecture</th></tr></thead>
+    <tbody>
+      <tr><td>yt-ingest</td><td>11.6 s, 4 sheets, ~4,600 image tokens</td><td>24 of 24 slides readable</td></tr>
+      <tr><td>claude-video</td><td><strong>4.7 s</strong>, 100 frames, ~19,700 image tokens</td><td>1 frame, 1 of 24</td></tr>
+    </tbody>
+  </table>
+  <ul class="vsnotes">
+    <li>It's faster on footage. Most of that gap is yt-ingest also reading the screen and listening for speech, which it skipped.</li>
+    <li>On a dark slide deck its scene pass finds almost no changes, and a 16 × 16 duplicate check folds every slide into the first. yt-ingest had the same kind of bug until this week.</li>
+    <li>Small body text is still hard for us at sheet size: 11 of 24 lines readable. The agent can open the single frame instead.</li>
+  </ul>
+  <p class="alt">Script and full table: <a href="https://github.com/Gauravkarthikeyan/yt-ingest/blob/main/benchmarks/head-to-head-2026-12-18.md">benchmarks/head-to-head</a>.</p>
+</section>
+
 <section class="wrap" id="install" aria-labelledby="inst-h">
   <h2 id="inst-h">Install</h2>
   <div class="install">
@@ -329,7 +356,7 @@ footer { margin-top: clamp(64px, 10vw, 120px); padding: 26px 0 40px; border-top:
 yt-ingest talk.mp4</code></pre>
     </div>
   </div>
-  <p class="alt" style="margin-top:22px">You also need ffmpeg, and for the skill, yt-dlp for URLs: <code>brew install ffmpeg-full yt-dlp</code>. With <a href="https://docs.astral.sh/uv/">uv</a> installed, yt-dlp runs through <code>uvx</code> on its own.</p>
+  <p class="alt" style="margin-top:22px">You also need ffmpeg, and for the skill, yt-dlp for URLs: <code>brew install ffmpeg-full yt-dlp</code>. With <a href="https://docs.astral.sh/uv/">uv</a> installed, yt-dlp runs through <code>uvx</code> on its own. <code>yt-ingest --check</code> lists what it found and what's missing. Codex and claude.ai: see the <a href="https://github.com/Gauravkarthikeyan/yt-ingest#install">README</a>.</p>
 </section>
 
 <section class="wrap" aria-labelledby="lim-h">
