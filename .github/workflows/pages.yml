@@ -1,9 +1,9 @@
 name: pages
 
-# Manual until Pages is switched on for the repo (Settings -> Pages -> Source:
-# GitHub Actions); every run fails "Not Found" before that. Then add back:
-#   push: { branches: [main], paths: [site/**, .github/workflows/pages.yml] }
 on:
+  push:
+    branches: [main]
+    paths: [site/**, .github/workflows/pages.yml]
   workflow_dispatch:
 
 permissions:
