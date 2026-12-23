@@ -25,7 +25,8 @@ jobs:
         if: matrix.python == '3.13'
         run: pipx run ruff check . && pipx run ruff format --check .
       - name: Test
-        run: uv run --no-project --python ${{ matrix.python }} python -m unittest discover -s tests -v
+        # numpy lets the speaker-turn maths (fbank, clustering) run; the model itself is never fetched in CI
+        run: uv run --no-project --with numpy --python ${{ matrix.python }} python -m unittest discover -s tests -v
 
   package:
     runs-on: ubuntu-latest
