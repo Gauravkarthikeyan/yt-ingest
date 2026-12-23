@@ -21,6 +21,7 @@ spec.loader.exec_module(yi)
 
 HAVE_FFMPEG = bool(yi.find_tool("ffmpeg") and yi.find_tool("ffprobe"))
 HAVE_DRAWTEXT = HAVE_FFMPEG and yi.has_drawtext()
+HAVE_NUMPY = importlib.util.find_spec("numpy") is not None
 
 
 class TimeTests(unittest.TestCase):
@@ -615,6 +616,63 @@ class CheckTests(unittest.TestCase):
         r = subprocess.run([sys.executable, str(SCRIPT)], capture_output=True, text=True)
         self.assertEqual(r.returncode, 2)
         self.assertIn("--check", r.stderr)
+
+
+@unittest.skipUnless(HAVE_NUMPY, "needs numpy")
+class SpeakerTests(unittest.TestCase):
+    def voices(self, centers, pattern, noise=0.25, seed=1):
+        import numpy as np
+
+        rng = np.random.default_rng(seed)
+        return np.array([centers[k] + noise * rng.standard_normal(centers.shape[1]) for k in pattern])
+
+    def centers(self, k, seed=0):
+        import numpy as np
+
+        return np.random.default_rng(seed).standard_normal((k, 256)) / 4  # unit-ish length per row
+
+    def test_fbank_shape_and_pitch(self):
+        import numpy as np
+
+        t = np.arange(16000) / 16000
+        low, high = (yi.fbank(0.3 * np.sin(2 * np.pi * f * t)) for f in (300, 3000))
+        self.assertEqual(low.shape, (98, 80))  # 1 s: 1 + (16000 - 400) // 160 frames
+        self.assertLess(low.mean(axis=0).argmax(), high.mean(axis=0).argmax())
+        self.assertEqual(yi.fbank(np.zeros(100)).shape, (0, 80))
+
+    def test_two_voices_taking_turns(self):
+        pattern = [0, 1, 0, 1, 1, 0, 1, 0, 0, 1, 0, 1]
+        self.assertEqual(yi.cluster_voices(self.voices(self.centers(2), pattern)), pattern)
+
+    def test_three_voices_numbered_by_first_appearance(self):
+        pattern = [2, 2, 0, 1, 0, 2, 1, 1, 0, 2, 1, 0]
+        expected = [{2: 0, 0: 1, 1: 2}[k] for k in pattern]
+        self.assertEqual(yi.cluster_voices(self.voices(self.centers(3), pattern)), expected)
+
+    def test_one_voice_stays_one(self):
+        self.assertEqual(set(yi.cluster_voices(self.voices(self.centers(1), [0] * 20, noise=0.3))), {0})
+
+    def test_a_stray_segment_is_not_a_speaker(self):
+        import numpy as np
+
+        e = self.voices(self.centers(1), [0] * 14, noise=0.2)
+        e[9] = np.random.default_rng(7).standard_normal(256)  # one odd segment: a cough, a laugh
+        self.assertEqual(set(yi.cluster_voices(e)), {0})
+
+    def test_turns_and_names_in_the_transcript(self):
+        import numpy as np
+
+        centers = self.centers(2)
+        who = [0, 0, 1, 0, 1]
+        cues = [yi.Cue(i * 2.0, i * 2.0 + (0.5 if i == 1 else 1.8), f"line {i}") for i in range(len(who))]
+        vectors = iter(self.voices(centers, [w for i, w in enumerate(who) if i != 1], noise=0.05))
+        session = mock.Mock(run=lambda _out, _feeds: [next(vectors)[None]])
+        ort = mock.Mock(InferenceSession=lambda *a, **k: session)
+        with mock.patch.dict(sys.modules, {"onnxruntime": ort}), mock.patch.object(yi, "speaker_model", return_value="m"):
+            out = yi.mark_speakers(cues, np.zeros(16000 * 10, dtype=np.float32))
+        self.assertEqual([c.speaker for c in out], ["Speaker 1", "Speaker 1", "Speaker 2", "Speaker 1", "Speaker 2"])
+        self.assertEqual([c.turn for c in out], [True, False, True, True, True])
+        self.assertEqual(yi.text_between(out, 0, 99).splitlines()[1], "**Speaker 2:** line 2")
 
 
 class FailureMessageTests(unittest.TestCase):

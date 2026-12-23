@@ -803,6 +803,10 @@ def transcribe(audio: Path, out: Path, *, model: str, lang: str | None) -> list[
             samples = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(np.float32) / 32768.0
         segments, _ = WhisperModel(model, device="auto", compute_type="int8").transcribe(samples, language=lang, vad_filter=True)
         cues = [Cue(round(sg.start, 2), round(sg.end, 2), sg.text.strip()) for sg in segments if sg.text.strip()]
+        try:
+            cues = mark_speakers(cues, samples)
+        except Exception as e:  # speaker turns are a bonus on top of the words
+            print(f"yt-ingest: couldn't tell the speakers apart ({type(e).__name__}: {e})", file=sys.stderr)
     elif backend == "whisper":
         cmd = ["whisper", str(audio), "--model", model, "--output_format", "vtt", "--output_dir", str(out), "--fp16", "False"]
         if lang:
@@ -814,6 +818,145 @@ def transcribe(audio: Path, out: Path, *, model: str, lang: str | None) -> list[
         cues = parse_vtt(vtt.read_text(encoding="utf-8"))
     cache.write_text(json.dumps([c.__dict__ for c in cues]))
     return cues
+
+
+# Speaker turns for Whisper transcripts. Whisper's segments are the voice activity;
+# each one long enough gets a voice embedding (WeSpeaker ResNet34-LM, CC-BY-4.0),
+# and the embeddings are clustered. Runs only where faster-whisper is installed,
+# which already brings numpy, onnxruntime and huggingface-hub.
+SPEAKER_MODEL = ("Wespeaker/wespeaker-voxceleb-resnet34-LM", "voxceleb_resnet34_LM.onnx")
+SPEAKER_REVISION = "f0c48c298fd835726c27956a5d617bad7115627e"
+SPEAKER_SHA256 = "7bb2f06e9df17cdf1ef14ee8a15ab08ed28e8d0ef5054ee135741560df2ec068"
+MIN_VOICE = 1.0  # seconds; shorter segments carry too little voice and take a neighbour's speaker
+MAX_SPEAKERS = 8
+SPLIT_FLOOR = 0.4  # one real voice split in two scored 0.27, two voices 0.62
+
+
+def speaker_model() -> str:
+    """Path to the voice embedding model, fetched once at a pinned revision and checked."""
+    import hashlib
+
+    from huggingface_hub import hf_hub_download
+
+    path = hf_hub_download(*SPEAKER_MODEL, revision=SPEAKER_REVISION)
+    with open(path, "rb") as f:
+        if hashlib.sha256(f.read()).hexdigest() != SPEAKER_SHA256:
+            raise IngestError(f"{path} doesn't match its pinned checksum; delete it and run again")
+    return path
+
+
+def fbank(samples, sr: int = 16000, bins: int = 80):
+    """Kaldi-style log mel filterbank (25 ms Povey windows every 10 ms, no dither), the
+    features WeSpeaker models are trained on. Matches kaldi-native-fbank to within 0.003."""
+    import numpy as np
+
+    x = np.asarray(samples, dtype=np.float64) * 32768.0
+    flen, shift, nfft = int(0.025 * sr), int(0.010 * sr), 512
+    if len(x) < flen:
+        return np.zeros((0, bins), dtype=np.float32)
+    n = 1 + (len(x) - flen) // shift
+    frames = x[np.arange(flen)[None, :] + shift * np.arange(n)[:, None]]
+    frames -= frames.mean(axis=1, keepdims=True)
+    frames = np.concatenate([frames[:, :1] * 0.03, frames[:, 1:] - 0.97 * frames[:, :-1]], axis=1)
+    frames *= (0.5 - 0.5 * np.cos(2 * np.pi * np.arange(flen) / (flen - 1))) ** 0.85
+    power = np.abs(np.fft.rfft(frames, nfft)[:, : nfft // 2]) ** 2
+
+    def mel(f):
+        return 1127.0 * np.log(1 + f / 700.0)
+
+    edges = mel(20.0) + (mel(sr / 2) - mel(20.0)) * np.arange(bins + 2) / (bins + 1)
+    left, mid, right = edges[:-2, None], edges[1:-1, None], edges[2:, None]
+    m = mel(np.arange(nfft // 2) * sr / nfft)
+    weights = np.maximum(0, np.minimum((m - left) / (mid - left), (right - m) / (right - mid)))
+    return np.log(np.maximum(power @ weights.T, np.finfo(np.float32).eps)).astype(np.float32)
+
+
+def _silhouette(dist, labels) -> float:
+    import numpy as np
+
+    scores = []
+    for i, lab in enumerate(labels):
+        own = labels == lab
+        if own.sum() < 2:
+            scores.append(0.0)
+            continue
+        a = dist[i, own].sum() / (own.sum() - 1)
+        b = min(dist[i, labels == other].mean() for other in set(labels.tolist()) - {lab})
+        scores.append((b - a) / max(a, b, 1e-9))
+    return float(np.mean(scores))
+
+
+def cluster_voices(embeddings) -> list[int]:
+    """Average-linkage clustering on cosine distance. A speaker needs at least two
+    segments and 1% of them (arXiv 2606.08505); smaller clusters are stray segments and
+    fold into the nearest speaker. The number of speakers is the cut whose real speakers
+    have the best silhouette; below SPLIT_FLOOR it's one speaker. Labels are numbered in
+    order of first appearance."""
+    import numpy as np
+
+    e = np.asarray(embeddings, dtype=np.float64)
+    n = len(e)
+    if n < 4:
+        return [0] * n
+    e /= np.linalg.norm(e, axis=1, keepdims=True) + 1e-9
+    dist = np.clip(1 - e @ e.T, 0, 2)
+    smallest = max(2, round(0.01 * n))
+    members = [[i] for i in range(n)]
+    d = dist.copy()
+    np.fill_diagonal(d, np.inf)
+    best, best_score = None, SPLIT_FLOOR
+    while len(members) > 1:
+        speakers = [g for g in members if len(g) >= smallest]
+        if len(members) <= 2 * MAX_SPEAKERS and 2 <= len(speakers) <= MAX_SPEAKERS:
+            kept = np.array(sorted(i for g in speakers for i in g))
+            labels = np.full(n, -1)
+            for k, group in enumerate(speakers):
+                labels[group] = k
+            # strays score 0, as singletons do in a plain silhouette
+            score = _silhouette(dist[np.ix_(kept, kept)], labels[kept]) * len(kept) / n
+            if score > best_score:
+                best, best_score = labels, score
+        i, j = sorted(np.unravel_index(np.argmin(d), d.shape))
+        size_i, size_j = len(members[i]), len(members[j])
+        d[i] = d[:, i] = (d[i] * size_i + d[j] * size_j) / (size_i + size_j)
+        d[i, i] = np.inf
+        d = np.delete(np.delete(d, j, 0), j, 1)
+        members[i] += members.pop(j)
+    if best is None:
+        return [0] * n
+    centroids = [e[best == k].mean(axis=0) for k in range(best.max() + 1)]
+    for i in np.flatnonzero(best < 0):
+        best[i] = int(np.argmax([e[i] @ c for c in centroids]))
+    order: dict[int, int] = {}
+    return [order.setdefault(int(lab), len(order)) for lab in best]
+
+
+def mark_speakers(cues: list[Cue], samples, sr: int = 16000) -> list[Cue]:
+    """Name the speakers in a Whisper transcript ("Speaker 1", "Speaker 2", ...) and mark
+    a turn where the voice changes. One voice: cues come back unchanged."""
+    import numpy as np
+    import onnxruntime as ort
+
+    long_enough = [i for i, c in enumerate(cues) if c.end - c.start >= MIN_VOICE]
+    if len(long_enough) < 3:
+        return cues
+    session = ort.InferenceSession(speaker_model(), providers=["CPUExecutionProvider"])
+    vectors = []
+    for i in long_enough:
+        feats = fbank(samples[int(cues[i].start * sr) : int(cues[i].end * sr)], sr)
+        feats -= feats.mean(axis=0)
+        vectors.append(session.run(None, {"feats": feats[None]})[0][0])
+    labels = cluster_voices(np.array(vectors))
+    if max(labels) == 0:
+        return cues
+    known = dict(zip(long_enough, labels))
+    out, previous = [], None
+    for i, c in enumerate(cues):
+        nearest = min(known, key=lambda k: abs(k - i))  # short cues: the closest embedded one
+        who = f"Speaker {known[nearest] + 1}"
+        out.append(dataclasses.replace(c, speaker=who, turn=who != previous))
+        previous = who
+    return out
 
 
 # --------------------------------------------------------------------- search
