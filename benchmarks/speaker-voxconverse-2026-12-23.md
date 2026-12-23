@@ -34,7 +34,7 @@ speakers that overlap any segment. The script was a one-off and isn't committed 
 | 39 | 2.9 | 4 | **1** | 38% | 3 |
 
 **13 of 21 right, 87.6% of segments on the right speaker on average.** Every miss is an under-count:
-it never invented a speaker, but on 8 of 17 multi-speaker recordings it found too few, 6 of them
+it never invented a speaker, but on 8 of 17 multi-speaker recordings it found too few, 7 of them
 collapsed to one voice (no turns at all, which is what you got before this feature). With the floor
 switched off the clustering itself finds the right count on 5 of those 8, but then every solo
 recording gets split into 2 or 3. So the floor is doing its job on solo audio, and it's set too high
