@@ -1775,6 +1775,9 @@ def check_parts() -> list[Part]:
         Part("tesseract", shutil.which("tesseract") or "", "reading code and slides on screen",
              "`brew install tesseract` or `sudo apt install tesseract-ocr`"),
         Part("speech-to-text", whisper, "transcribing videos that have no captions", "`pip install faster-whisper`"),
+        Part("speaker turns", _module("onnxruntime") and _module("huggingface_hub") and "onnxruntime",
+             "who is talking, in Whisper transcripts (26 MB voice model on first use)",
+             "comes with `pip install faster-whisper`"),
         Part("fastembed", _module("fastembed"), "--find by meaning, not only by words", "`pip install fastembed`"),
     ]  # fmt: skip
 
