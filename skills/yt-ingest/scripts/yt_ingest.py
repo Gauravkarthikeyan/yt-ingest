@@ -887,24 +887,31 @@ def _silhouette(dist, labels) -> float:
 
 
 def cluster_voices(embeddings) -> list[int]:
+    """Speaker labels, numbered in order of first appearance; all 0 when the best split
+    scores below SPLIT_FLOOR."""
+    labels, score = best_split(embeddings)
+    return labels if score > SPLIT_FLOOR else [0] * len(labels)
+
+
+def best_split(embeddings) -> tuple[list[int], float]:
     """Average-linkage clustering on cosine distance. A speaker needs at least two
     segments and 1% of them (arXiv 2606.08505); smaller clusters are stray segments and
-    fold into the nearest speaker. The number of speakers is the cut whose real speakers
-    have the best silhouette; below SPLIT_FLOOR it's one speaker. Labels are numbered in
-    order of first appearance."""
+    fold into the nearest speaker. The split is the cut whose real speakers have the best
+    silhouette, strays counting 0. Returns its labels and that score (0 when no cut has
+    two speakers)."""
     import numpy as np
 
     e = np.asarray(embeddings, dtype=np.float64)
     n = len(e)
     if n < 4:
-        return [0] * n
+        return [0] * n, 0.0
     e /= np.linalg.norm(e, axis=1, keepdims=True) + 1e-9
     dist = np.clip(1 - e @ e.T, 0, 2)
     smallest = max(2, round(0.01 * n))
     members = [[i] for i in range(n)]
     d = dist.copy()
     np.fill_diagonal(d, np.inf)
-    best, best_score = None, SPLIT_FLOOR
+    best, best_score = None, 0.0
     while len(members) > 1:
         speakers = [g for g in members if len(g) >= smallest]
         if len(members) <= 2 * MAX_SPEAKERS and 2 <= len(speakers) <= MAX_SPEAKERS:
@@ -923,17 +930,16 @@ def cluster_voices(embeddings) -> list[int]:
         d = np.delete(np.delete(d, j, 0), j, 1)
         members[i] += members.pop(j)
     if best is None:
-        return [0] * n
+        return [0] * n, 0.0
     centroids = [e[best == k].mean(axis=0) for k in range(best.max() + 1)]
     for i in np.flatnonzero(best < 0):
         best[i] = int(np.argmax([e[i] @ c for c in centroids]))
     order: dict[int, int] = {}
-    return [order.setdefault(int(lab), len(order)) for lab in best]
+    return [order.setdefault(int(lab), len(order)) for lab in best], best_score
 
 
-def mark_speakers(cues: list[Cue], samples, sr: int = 16000) -> list[Cue]:
-    """Name the speakers in a Whisper transcript ("Speaker 1", "Speaker 2", ...) and mark
-    a turn where the voice changes. One voice: cues come back unchanged."""
+def voice_prints(cues: list[Cue], samples, sr: int = 16000):
+    """The cues long enough to carry a voice, and one embedding for each of them."""
     import numpy as np
     import onnxruntime as ort
 
@@ -941,14 +947,23 @@ def mark_speakers(cues: list[Cue], samples, sr: int = 16000) -> list[Cue]:
     clips = {i: samples[int(c.start * sr) : int(c.end * sr)] for i, c in enumerate(cues)}
     long_enough = [i for i, clip in clips.items() if len(clip) >= MIN_VOICE * sr]
     if len(long_enough) < 3:
-        return cues
+        return long_enough, np.zeros((0, 256))
     session = ort.InferenceSession(speaker_model(), providers=["CPUExecutionProvider"])
     vectors = []
     for i in long_enough:
         feats = fbank(clips[i], sr)
         feats -= feats.mean(axis=0)
         vectors.append(session.run(None, {"feats": feats[None]})[0][0])
-    labels = cluster_voices(np.array(vectors))
+    return long_enough, np.array(vectors)
+
+
+def mark_speakers(cues: list[Cue], samples, sr: int = 16000) -> list[Cue]:
+    """Name the speakers in a Whisper transcript ("Speaker 1", "Speaker 2", ...) and mark
+    a turn where the voice changes. One voice: cues come back unchanged."""
+    long_enough, vectors = voice_prints(cues, samples, sr)
+    if len(long_enough) < 3:
+        return cues
+    labels = cluster_voices(vectors)
     if max(labels) == 0:
         return cues
     known = dict(zip(long_enough, labels))

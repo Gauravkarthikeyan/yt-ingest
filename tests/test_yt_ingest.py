@@ -652,6 +652,15 @@ class SpeakerTests(unittest.TestCase):
     def test_one_voice_stays_one(self):
         self.assertEqual(set(yi.cluster_voices(self.voices(self.centers(1), [0] * 20, noise=0.3))), {0})
 
+    def test_the_floor_decides_on_the_split_score(self):
+        e = self.voices(self.centers(2), [0, 1] * 6)
+        labels, score = yi.best_split(e)
+        self.assertEqual(labels, [0, 1] * 6)
+        with mock.patch.object(yi, "SPLIT_FLOOR", score - 0.01):
+            self.assertEqual(yi.cluster_voices(e), labels)
+        with mock.patch.object(yi, "SPLIT_FLOOR", score + 0.01):
+            self.assertEqual(yi.cluster_voices(e), [0] * 12)
+
     def test_a_stray_segment_is_not_a_speaker(self):
         import numpy as np
 
