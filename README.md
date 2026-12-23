@@ -346,9 +346,11 @@ next to it. Anything yt-dlp supports works as a URL, not only YouTube.
   LibriSpeech voices, every one of 8 solo, 28 two-person and 12 three-person conversations got the
   right number of speakers and every segment the right one
   ([benchmarks/speaker-eval-2026-12-23.md](benchmarks/speaker-eval-2026-12-23.md)). But that's
-  audiobook audio, and the one-speaker cut-off (0.6) was picked on the same set. Noisy rooms, two
-  people who sound alike, or crosstalk inside one Whisper segment will blur. Segments under a second
-  take the speaker of the nearest longer one.
+  audiobook audio, and the one-speaker cut-off (0.6) was picked on the same set. On 21 real news and
+  talk-show recordings (VoxConverse) it got the speaker count right on 13, and 88% of segments on the
+  right speaker: it never invented a speaker, but often found too few, sometimes just one
+  ([benchmarks/speaker-voxconverse-2026-12-23.md](benchmarks/speaker-voxconverse-2026-12-23.md)).
+  Segments under a second take the speaker of the nearest longer one.
 - **Sound is invisible.** Music, tone of voice and sound effects don't reach the agent.
 - Without fastembed, `--find` matches words: "the part where it crashes" finds lines that say "crash".
   With it, results are the closest moments, not proof the video covers the topic: an off-topic
