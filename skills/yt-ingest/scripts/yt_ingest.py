@@ -829,7 +829,7 @@ SPEAKER_REVISION = "f0c48c298fd835726c27956a5d617bad7115627e"
 SPEAKER_SHA256 = "7bb2f06e9df17cdf1ef14ee8a15ab08ed28e8d0ef5054ee135741560df2ec068"
 MIN_VOICE = 1.0  # seconds; shorter segments carry too little voice and take a neighbour's speaker
 MAX_SPEAKERS = 8
-SPLIT_FLOOR = 0.4  # one real voice split in two scored 0.27, two voices 0.62
+SPLIT_FLOOR = 0.6  # benchmarks/speaker-eval: one voice split in two scores <= 0.55, two voices >= 0.65
 
 
 def speaker_model() -> str:

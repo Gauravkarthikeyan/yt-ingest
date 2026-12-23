@@ -342,10 +342,13 @@ next to it. Anything yt-dlp supports works as a URL, not only YouTube.
   a static shot can fall between frames. That's what `--find` and zoom are for.
 - **Speakers are numbered, not named.** In Whisper transcripts the turns come from voices, so it's
   "Speaker 2", never "Anna". Names only appear when the captions give them.
-- **Speaker turns are tuned on very little.** The one-speaker cut-off (silhouette 0.4) sits between a
-  real LibriSpeech voice wrongly split in two (0.27) and two synthetic voices taking turns (0.62, all
-  12 turns right). Two people who sound alike, or crosstalk inside one Whisper segment, will blur.
-  Segments under a second take the speaker of the nearest longer one.
+- **Speaker turns are measured on clean speech only.** On conversations built from eight real
+  LibriSpeech voices, every one of 8 solo, 28 two-person and 12 three-person conversations got the
+  right number of speakers and every segment the right one
+  ([benchmarks/speaker-eval-2026-12-23.md](benchmarks/speaker-eval-2026-12-23.md)). But that's
+  audiobook audio, and the one-speaker cut-off (0.6) was picked on the same set. Noisy rooms, two
+  people who sound alike, or crosstalk inside one Whisper segment will blur. Segments under a second
+  take the speaker of the nearest longer one.
 - **Sound is invisible.** Music, tone of voice and sound effects don't reach the agent.
 - Without fastembed, `--find` matches words: "the part where it crashes" finds lines that say "crash".
   With it, results are the closest moments, not proof the video covers the topic: an off-topic

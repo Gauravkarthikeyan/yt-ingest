@@ -620,7 +620,7 @@ class CheckTests(unittest.TestCase):
 
 @unittest.skipUnless(HAVE_NUMPY, "needs numpy")
 class SpeakerTests(unittest.TestCase):
-    def voices(self, centers, pattern, noise=0.25, seed=1):
+    def voices(self, centers, pattern, noise=0.15, seed=1):  # same-voice cosine ~0.75, like real prints
         import numpy as np
 
         rng = np.random.default_rng(seed)
