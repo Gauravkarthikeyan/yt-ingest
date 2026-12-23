@@ -85,7 +85,8 @@ clustered into **Speaker 1**, **Speaker 2** and so on. Nothing new to install, n
 is 26 MB, fetched once from Hugging Face at a pinned revision and checked against its sha256 before
 it runs. How many speakers there are isn't a setting: yt-ingest tries every cut of the cluster tree
 and keeps the one where the groups are most clearly apart (silhouette score), and if no cut is
-clearly apart, it's one person talking and the transcript is left alone.
+clearly apart, it's one person talking and the transcript is left alone. It adds about 1.5 s per
+minute of speech on a 4-core machine (11 minutes in 16.9 s), small next to Whisper itself.
 
 I didn't use an existing diarization package on purpose. The one I looked at pinned an old PyTorch
 and downloaded its model from a storage bucket with no checksum. This is about 120 lines: a kaldi-style
