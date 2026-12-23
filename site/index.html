@@ -293,7 +293,7 @@ footer { margin-top: clamp(64px, 10vw, 120px); padding: 26px 0 40px; border-top:
     <li><h3>Fetch less</h3><p>yt-dlp pulls the smallest 360p video-only stream over 8 connections while the captions download next to it.</p></li>
     <li><h3>Decode almost nothing</h3><p>One ffmpeg pass with <code>-skip_frame nokey</code> decodes keyframes only and prints a scene score for each.</p></li>
     <li><h3>Pick like an editor</h3><p>Shot changes first, strongest first. Then the widest gaps in time get filled, about one frame per 15 seconds, or one per slide when the video is a deck.</p></li>
-    <li><h3>Read and write</h3><p>tesseract reads code and slides, Whisper covers videos without captions, and <code>watch.md</code> pairs every frame with what is said and shown.</p></li>
+    <li><h3>Read and write</h3><p>tesseract reads code and slides, Whisper covers videos without captions and a 26 MB voice model tells its speakers apart, and <code>watch.md</code> pairs every frame with what is said, by whom, and what is shown.</p></li>
   </ol>
   <p class="zoomline">When a moment needs a closer look, the agent runs <code>--from 5:30 --to 5:40</code> and gets every frame of that range, up to ten per second, from the file it already has. That took 1.9 seconds for the ten seconds on this page.</p>
 </section>
