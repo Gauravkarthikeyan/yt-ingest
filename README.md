@@ -78,6 +78,20 @@ change of speaker (`>>` in YouTube's own captions, a dialogue dash, `ANNA:` or a
 turn starts its own line, with the name when there is one, so a podcast reads as a conversation and not
 as one long paragraph.
 
+Videos without captions get turns too. When faster-whisper transcribes, every segment of a second or
+more also gets a voice print (a 256-number embedding from [WeSpeaker](https://github.com/wenet-e2e/wespeaker)'s
+ResNet34 model, run with onnxruntime, which faster-whisper already installs), and the prints are
+clustered into **Speaker 1**, **Speaker 2** and so on. Nothing new to install, no PyTorch. The model
+is 26 MB, fetched once from Hugging Face at a pinned revision and checked against its sha256 before
+it runs. How many speakers there are isn't a setting: yt-ingest tries every cut of the cluster tree
+and keeps the one where the groups are most clearly apart (silhouette score), and if no cut is
+clearly apart, it's one person talking and the transcript is left alone.
+
+I didn't use an existing diarization package on purpose. The one I looked at pinned an old PyTorch
+and downloaded its model from a storage bucket with no checksum. This is about 120 lines: a kaldi-style
+filterbank in numpy (it matches kaldi-native-fbank to 0.003), the embedding, and average-linkage
+clustering.
+
 ![Twelve frames from Big Buck Bunny on one contact sheet, each with its timestamp in the corner](docs/sheet-example.jpg)
 
 <sub>One of four sheets for <a href="https://peach.blender.org/">Big Buck Bunny</a> (9:56, © Blender Foundation, CC BY 3.0). An agent that sees the four can retell the whole film.</sub>
@@ -160,7 +174,7 @@ which ones it found):
 
 ```bash
 brew install tesseract          # or: sudo apt install tesseract-ocr   → reads code and slides
-pip install faster-whisper      # → transcribes videos that have no captions
+pip install faster-whisper      # → transcribes videos that have no captions, and tells the speakers apart
 pip install fastembed           # → --find by meaning, not only by words
 ```
 
@@ -325,8 +339,12 @@ next to it. Anything yt-dlp supports works as a URL, not only YouTube.
   to check against the frame before quoting code.
 - **It skims.** About one frame per 15 seconds plus changes means a two-second event in the middle of
   a static shot can fall between frames. That's what `--find` and zoom are for.
-- **Speakers come from the captions.** Turns only show when the captions mark them, and names only
-  when the captions give them. Whisper transcripts have no turns yet.
+- **Speakers are numbered, not named.** In Whisper transcripts the turns come from voices, so it's
+  "Speaker 2", never "Anna". Names only appear when the captions give them.
+- **Speaker turns are tuned on very little.** The one-speaker cut-off (silhouette 0.4) sits between a
+  real LibriSpeech voice wrongly split in two (0.27) and two synthetic voices taking turns (0.62, all
+  12 turns right). Two people who sound alike, or crosstalk inside one Whisper segment, will blur.
+  Segments under a second take the speaker of the nearest longer one.
 - **Sound is invisible.** Music, tone of voice and sound effects don't reach the agent.
 - Without fastembed, `--find` matches words: "the part where it crashes" finds lines that say "crash".
   With it, results are the closest moments, not proof the video covers the topic: an off-topic
@@ -342,7 +360,8 @@ next to it. Anything yt-dlp supports works as a URL, not only YouTube.
 ## Roadmap
 
 - [x] Speaker turns from the captions' own markers
-- [ ] Speaker turns for Whisper transcripts (telling voices apart)
+- [x] Speaker turns for Whisper transcripts (telling voices apart)
+- [ ] Measure speaker turns on a real recorded conversation, and split long segments where the voice changes
 - [x] `--find` by meaning, with a small local embedding model when one is installed
 - [x] `pipx install` / `uv tool install` from git, with yt-dlp bundled
 - [ ] A Homebrew formula and a PyPI release
@@ -366,3 +385,5 @@ the right video of the course, and zoom returns frames exactly 0.2 s apart. CI r
 ## License
 
 MIT. Big Buck Bunny frames in `docs/` are © Blender Foundation, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+The speaker model yt-ingest downloads, [Wespeaker/wespeaker-voxceleb-resnet34-LM](https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM),
+is by the WeSpeaker team, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), trained on VoxCeleb.

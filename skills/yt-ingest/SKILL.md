@@ -42,7 +42,8 @@ Everything goes to `./yt-ingest/<video-id>/`, and the command prints the exact p
    camera footage, where the speech came from, and then gives the timeline: each frame's time,
    the words spoken until the next frame, and an **On screen** block with the text tesseract
    read (code keeps its indentation). When the captions mark speakers, each turn starts a new
-   line (`—` or `**Name:**`). Long videos without chapters also get an **Outline**: what
+   line (`—` or `**Name:**`). Whisper transcripts number the voices instead (`**Speaker 1:**`):
+   same number, same voice, but the number is not a name. Long videos without chapters also get an **Outline**: what
    is said at ten evenly spaced points. Use it to decide where to `--find` or zoom.
 2. Open every sheet in `sheets/` with your image tool. They are the video. Don't answer from the
    transcript alone when the question is about anything visual.
