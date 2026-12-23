@@ -937,13 +937,15 @@ def mark_speakers(cues: list[Cue], samples, sr: int = 16000) -> list[Cue]:
     import numpy as np
     import onnxruntime as ort
 
-    long_enough = [i for i, c in enumerate(cues) if c.end - c.start >= MIN_VOICE]
+    # Measured on the audio itself: Whisper can end its last segment after the audio does.
+    clips = {i: samples[int(c.start * sr) : int(c.end * sr)] for i, c in enumerate(cues)}
+    long_enough = [i for i, clip in clips.items() if len(clip) >= MIN_VOICE * sr]
     if len(long_enough) < 3:
         return cues
     session = ort.InferenceSession(speaker_model(), providers=["CPUExecutionProvider"])
     vectors = []
     for i in long_enough:
-        feats = fbank(samples[int(cues[i].start * sr) : int(cues[i].end * sr)], sr)
+        feats = fbank(clips[i], sr)
         feats -= feats.mean(axis=0)
         vectors.append(session.run(None, {"feats": feats[None]})[0][0])
     labels = cluster_voices(np.array(vectors))

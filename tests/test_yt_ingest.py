@@ -674,6 +674,17 @@ class SpeakerTests(unittest.TestCase):
         self.assertEqual([c.turn for c in out], [True, False, True, True, True])
         self.assertEqual(yi.text_between(out, 0, 99).splitlines()[1], "**Speaker 2:** line 2")
 
+    def test_a_segment_past_the_end_of_the_audio_is_short(self):
+        import numpy as np
+
+        cues = [yi.Cue(i * 2.0, i * 2.0 + 1.8, f"line {i}") for i in range(4)] + [yi.Cue(9.5, 12.0, "after the end")]
+        vectors = iter(self.voices(self.centers(2), [0, 1, 0, 1], noise=0.05))
+        session = mock.Mock(run=lambda _out, _feeds: [next(vectors)[None]])  # a 5th call would raise
+        ort = mock.Mock(InferenceSession=lambda *a, **k: session)
+        with mock.patch.dict(sys.modules, {"onnxruntime": ort}), mock.patch.object(yi, "speaker_model", return_value="m"):
+            out = yi.mark_speakers(cues, np.zeros(16000 * 10, dtype=np.float32))  # 10 s of audio
+        self.assertEqual(out[-1].speaker, "Speaker 2")
+
 
 class FailureMessageTests(unittest.TestCase):
     def test_bot_check_suggests_cookies(self):
