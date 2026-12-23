@@ -137,6 +137,7 @@ def measure(name: str, run, video: Path, lecture: bool) -> dict:
             row["body_in_images"] = sum(body_code(i).upper() in seen for i in range(len(WORDS)))
             text = report.upper()
             row["titles_in_text"] = sum(w in text for w in WORDS)
+            row["body_in_text"] = sum(body_code(i).upper() in text for i in range(len(WORDS)))
         return row
     finally:
         shutil.rmtree(work, ignore_errors=True)
