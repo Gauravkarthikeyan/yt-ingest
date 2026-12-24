@@ -1,5 +1,7 @@
 # Speaker turns on real broadcast audio (VoxConverse), 23 Dec 2026
 
+_Superseded by [speaker-voxconverse-2026-12-24.md](speaker-voxconverse-2026-12-24.md): the floor is now 0.45, tuned on this shard and tested on another._
+
 The held-out check for `SPLIT_FLOOR` 0.6, which was picked on clean LibriSpeech
 ([speaker-eval-2026-12-23.md](speaker-eval-2026-12-23.md)). Here the whole pipeline runs: faster-whisper
 `base` makes the segments, then `mark_speakers`. Audio: every recording with 1 to 4 speakers and 1 to 9

@@ -10,18 +10,21 @@ clustering, not Whisper's segmentation.
 
 | voices | conversations | speaker count right | segments on the right speaker | split score |
 |---|---|---|---|---|
-| 1 | 8 | 8/8 | 100.0% | max 0.55 |
+| 1 | 8 | 7/8 | 94.8% | max 0.58 |
 | 2 | 28 (every pair) | 28/28 | 100.0% | min 0.65 |
 | 3 | 12 (every fifth trio) | 12/12 | 100.0% | min 0.69 |
 
-"Split score" is the silhouette of the best split with the one-speaker floor switched off: how
-convincing a second speaker looks. One voice never got above 0.55, two or three voices never fell
-below 0.65, and `SPLIT_FLOOR` is 0.6.
+Rerun on 24 Dec with `SPLIT_FLOOR` 0.45, the value tuned on real broadcast audio
+([speaker-voxconverse-2026-12-24.md](speaker-voxconverse-2026-12-24.md)). On 23 Dec, at 0.6, the
+solo row was 8/8. "Split score" is what the floor is compared with: the silhouette of the best cut,
+strays counting 0 (on 23 Dec it was a plain silhouette, so the solo maximum then read 0.55). The
+one solo reader split at 0.45 is speaker 374 (0.58), whose 12 utterances come from different
+recording sessions. All other solo readers score 0.26 or less.
 
 What this doesn't show, so don't read it as a diarization score:
 
-- **The floor was picked on this same data.** At 0.4 (the first guess, from two clips) speaker 374
-  alone was split in two (score 0.55). There is no held-out set yet.
+- **The floor is no longer picked here.** It comes from VoxConverse now; this set only shows how
+  clean read speech fares under it.
 - **Clean read speech.** Studio-quality audiobook recordings, one person at a time, no music,
   no crosstalk, no phone line. Real podcasts and meetings are harder.
 - **Whole utterances of 2 to 29 s.** Whisper's segments are often shorter, and a segment that

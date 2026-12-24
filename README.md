@@ -342,14 +342,15 @@ next to it. Anything yt-dlp supports works as a URL, not only YouTube.
   a static shot can fall between frames. That's what `--find` and zoom are for.
 - **Speakers are numbered, not named.** In Whisper transcripts the turns come from voices, so it's
   "Speaker 2", never "Anna". Names only appear when the captions give them.
-- **Speaker turns are measured on clean speech only.** On conversations built from eight real
-  LibriSpeech voices, every one of 8 solo, 28 two-person and 12 three-person conversations got the
-  right number of speakers and every segment the right one
-  ([benchmarks/speaker-eval-2026-12-23.md](benchmarks/speaker-eval-2026-12-23.md)). But that's
-  audiobook audio, and the one-speaker cut-off (0.6) was picked on the same set. On 21 real news and
-  talk-show recordings (VoxConverse) it got the speaker count right on 13, and 88% of segments on the
-  right speaker: it never invented a speaker, but often found too few, sometimes just one
-  ([benchmarks/speaker-voxconverse-2026-12-23.md](benchmarks/speaker-voxconverse-2026-12-23.md)).
+- **Speaker turns miss people more often than they invent them.** The one-speaker cut-off (0.45) was
+  tuned on 21 real news and talk-show recordings (VoxConverse) and then checked on 19 others it had
+  never seen: the speaker count came out right on 15 of those 19, 92% of segments went to the right
+  speaker, and no recording got an extra speaker
+  ([benchmarks/speaker-voxconverse-2026-12-24.md](benchmarks/speaker-voxconverse-2026-12-24.md)).
+  The misses are too few speakers: a quiet fourth voice folded into another, or a whole group read
+  as one voice. On clean LibriSpeech conversations every 2- and 3-person case is right; one of eight
+  solo readers, recorded across several sessions, gets split in two
+  ([benchmarks/speaker-eval-2026-12-23.md](benchmarks/speaker-eval-2026-12-23.md)).
   Segments under a second take the speaker of the nearest longer one.
 - **Sound is invisible.** Music, tone of voice and sound effects don't reach the agent.
 - Without fastembed, `--find` matches words: "the part where it crashes" finds lines that say "crash".
