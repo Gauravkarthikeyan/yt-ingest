@@ -76,28 +76,15 @@ def accuracy(truth: list[str], labels: list[str]) -> float:
     return best / len(truth)
 
 
-def forced_split_score(session, x, cues) -> float:
-    """The silhouette of the best split, with the one-speaker floor switched off."""
-    vectors = []
-    for c in cues:
-        feats = yi.fbank(x[int(c.start * 16000) : int(c.end * 16000)])
-        vectors.append(session.run(None, {"feats": (feats - feats.mean(axis=0))[None]})[0][0])
-    e = np.array(vectors)
-    e /= np.linalg.norm(e, axis=1, keepdims=True)
-    floor, yi.SPLIT_FLOOR = yi.SPLIT_FLOOR, -1.0
-    try:
-        labels = np.array(yi.cluster_voices(e))
-    finally:
-        yi.SPLIT_FLOOR = floor
-    return yi._silhouette(1 - e @ e.T, labels)
+def split_score(x, cues) -> float:
+    """How convincing a second speaker looks: the score SPLIT_FLOOR is compared with."""
+    _, vectors = yi.voice_prints(cues, x)
+    return yi.best_split(vectors)[1]
 
 
 def main() -> int:
-    import onnxruntime as ort
-
     voices = load_voices()
     names = sorted(voices)
-    session = ort.InferenceSession(yi.speaker_model(), providers=["CPUExecutionProvider"])
     print(f"{len(names)} LibriSpeech voices, SPLIT_FLOOR {yi.SPLIT_FLOOR}\n")
     print("| voices | conversations | speaker count right | segments on the right speaker | split score |")
     print("|---|---|---|---|---|")
@@ -109,7 +96,7 @@ def main() -> int:
             labels = [c.speaker or "Speaker 1" for c in yi.mark_speakers(cues, x)]
             right += len(set(labels)) == k
             acc.append(accuracy(truth, labels))
-            scores.append(forced_split_score(session, x, cues))
+            scores.append(split_score(x, cues))
         span = f"max {max(scores):.2f}" if k == 1 else f"min {min(scores):.2f}"
         print(f"| {k} | {len(groups)} | {right}/{len(groups)} | {np.mean(acc):.1%} | {span} |")
     return 0
