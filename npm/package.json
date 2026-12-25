@@ -1,6 +1,6 @@
 {
   "name": "yt-ingest",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Let your coding agent watch a video in seconds: keyframes, contact sheets, captions and on-screen text in one markdown file",
   "keywords": ["agent-skills", "claude-code", "codex", "cursor", "youtube", "video", "ffmpeg", "yt-dlp"],
   "homepage": "https://gauravkarthikeyan.github.io/yt-ingest/",
