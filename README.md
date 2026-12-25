@@ -340,6 +340,11 @@ next to it. Anything yt-dlp supports works as a URL, not only YouTube.
   to check against the frame before quoting code.
 - **It skims.** About one frame per 15 seconds plus changes means a two-second event in the middle of
   a static shot can fall between frames. That's what `--find` and zoom are for.
+- **A word or two can still land on the wrong side of a turn.** Whisper merges quick exchanges into
+  one segment; yt-ingest cuts those where the voice changes, which took fast LibriSpeech back-and-forth
+  from 95.7% to 97.3% of words on the right speaker with no wrong cuts. But it listens in 1.5 s
+  windows, so a second voice that only gets half a second inside a segment stays with the first
+  ([benchmarks/speaker-split-2026-12-26.md](benchmarks/speaker-split-2026-12-26.md)).
 - **Speakers are numbered, not named.** In Whisper transcripts the turns come from voices, so it's
   "Speaker 2", never "Anna". Names only appear when the captions give them.
 - **Speaker turns miss people more often than they invent them.** The one-speaker cut-off (0.45) was
@@ -368,7 +373,8 @@ next to it. Anything yt-dlp supports works as a URL, not only YouTube.
 
 - [x] Speaker turns from the captions' own markers
 - [x] Speaker turns for Whisper transcripts (telling voices apart)
-- [ ] Measure speaker turns on a real recorded conversation, and split long segments where the voice changes
+- [x] Split Whisper segments where the voice changes
+- [ ] Measure speaker turns on a real recorded conversation (not stitched-together read speech)
 - [x] `--find` by meaning, with a small local embedding model when one is installed
 - [x] `pipx install` / `uv tool install` from git, with yt-dlp bundled
 - [ ] A Homebrew formula and a PyPI release
