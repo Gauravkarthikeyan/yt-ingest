@@ -683,6 +683,45 @@ class SpeakerTests(unittest.TestCase):
         self.assertEqual([c.turn for c in out], [True, False, True, True, True])
         self.assertEqual(yi.text_between(out, 0, 99).splitlines()[1], "**Speaker 2:** line 2")
 
+    def test_voice_changes_ignore_short_blips(self):
+        self.assertEqual(yi.voice_changes([0, 0, 0, 1, 1, 1]), [(0, 0), (3, 1)])
+        self.assertEqual(yi.voice_changes([0, 0, 1, 0, 0, 0]), [(0, 0)])  # one window: noise
+        self.assertEqual(yi.voice_changes([1, 0, 0, 0]), [(0, 0)])  # a blip at the start joins what follows
+        self.assertEqual(yi.voice_changes([0, 0, 1, 1, 0, 0]), [(0, 0), (2, 1), (4, 0)])
+
+    def test_a_segment_with_two_voices_is_cut_between_words(self):
+        import numpy as np
+
+        sr = 100  # a fake 100 Hz "audio" whose value says who is speaking
+        samples = np.zeros(10 * sr, dtype=np.float32)
+        samples[4 * sr :] = 1.0  # voice B from 4.0 s
+        centroids = np.eye(2)
+        embed = lambda clip: np.array([1.0, 0.0]) if clip.mean() < 0.5 else np.array([0.0, 1.0])  # noqa: E731
+        cue = yi.Cue(0.0, 8.0, "one two three four five six")
+        words = [(0.2, 1.0, " one"), (1.2, 2.0, " two"), (2.4, 3.6, " three")]
+        words += [(4.2, 5.0, " four"), (5.5, 6.5, " five"), (6.8, 7.8, " six")]
+        pieces = yi.split_by_voice(cue, words, samples, centroids, embed, sr)
+        self.assertEqual([(c.text, who) for c, who in pieces], [("one two three", 0), ("four five six", 1)])
+        self.assertEqual((pieces[0][0].start, pieces[0][0].end, pieces[1][0].start), (0.2, 3.6, 4.2))
+        one_voice = yi.split_by_voice(cue, words, np.zeros(10 * sr, dtype=np.float32), centroids, embed, sr)
+        self.assertEqual(one_voice, [(cue, -1)])
+
+    def test_cut_pieces_get_their_own_speakers_and_turns(self):
+        import numpy as np
+
+        centers = self.centers(2)
+        cues = [yi.Cue(i * 2.0, i * 2.0 + 1.8, f"line {i}") for i in range(4)] + [yi.Cue(8.0, 12.0, "a b")]
+        words = [[]] * 4 + [[(8.1, 9.0, " a"), (10.5, 11.5, " b")]]
+        whole = list(self.voices(centers, [0, 1, 0, 1, 0], noise=0.05))
+        with (
+            mock.patch.object(yi, "embedder", return_value=lambda clip: whole.pop(0)),
+            mock.patch.object(yi, "split_by_voice", return_value=[(yi.Cue(8.1, 9.0, "a"), 0), (yi.Cue(10.5, 11.5, "b"), 1)]),
+        ):
+            out = yi.mark_speakers(cues, np.zeros(16000 * 12, dtype=np.float32), words=words)
+        self.assertEqual([c.text for c in out][-2:], ["a", "b"])
+        self.assertEqual([c.speaker for c in out][-3:], ["Speaker 2", "Speaker 1", "Speaker 2"])
+        self.assertEqual([c.turn for c in out][-2:], [True, True])
+
     def test_a_segment_past_the_end_of_the_audio_is_short(self):
         import numpy as np
 

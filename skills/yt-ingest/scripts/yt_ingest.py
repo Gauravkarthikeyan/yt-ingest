@@ -801,10 +801,13 @@ def transcribe(audio: Path, out: Path, *, model: str, lang: str | None) -> list[
         # Hand it samples, not a path: its own decoder (PyAV) breaks on some installs.
         with wave.open(str(audio)) as w:
             samples = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(np.float32) / 32768.0
-        segments, _ = WhisperModel(model, device="auto", compute_type="int8").transcribe(samples, language=lang, vad_filter=True)
-        cues = [Cue(round(sg.start, 2), round(sg.end, 2), sg.text.strip()) for sg in segments if sg.text.strip()]
+        whisper = WhisperModel(model, device="auto", compute_type="int8")
+        segments, _ = whisper.transcribe(samples, language=lang, vad_filter=True, word_timestamps=True)
+        spoken = [sg for sg in segments if sg.text.strip()]
+        cues = [Cue(round(sg.start, 2), round(sg.end, 2), sg.text.strip()) for sg in spoken]
+        words = [[(w.start, w.end, w.word) for w in sg.words or []] for sg in spoken]
         try:
-            cues = mark_speakers(cues, samples)
+            cues = mark_speakers(cues, samples, words=words)
         except Exception as e:  # speaker turns are a bonus on top of the words
             print(f"yt-ingest: couldn't tell the speakers apart ({type(e).__name__}: {e})", file=sys.stderr)
     elif backend == "whisper":
@@ -830,6 +833,10 @@ SPEAKER_SHA256 = "7bb2f06e9df17cdf1ef14ee8a15ab08ed28e8d0ef5054ee135741560df2ec0
 MIN_VOICE = 1.0  # seconds; shorter segments carry too little voice and take a neighbour's speaker
 MAX_SPEAKERS = 8
 SPLIT_FLOOR = 0.45  # benchmarks/speaker-voxconverse: real solo recordings score <= 0.33
+# Whisper merges quick exchanges into one segment. Segments at least SPLIT_MIN long are
+# scanned in WINDOW-second windows every HOP seconds, and cut at a word boundary where the
+# nearest speaker changes and stays changed for RUN windows.
+SPLIT_MIN, WINDOW, HOP, RUN = 3.0, 1.5, 0.5, 2
 
 
 def speaker_model() -> str:
@@ -938,41 +945,131 @@ def best_split(embeddings) -> tuple[list[int], float]:
     return [order.setdefault(int(lab), len(order)) for lab in best], best_score
 
 
-def voice_prints(cues: list[Cue], samples, sr: int = 16000):
+def embedder(sr: int = 16000):
+    """clip -> voice embedding. The model loads on the first call, not before."""
+    session = None
+
+    def embed(clip):
+        nonlocal session
+        if session is None:
+            import onnxruntime as ort
+
+            session = ort.InferenceSession(speaker_model(), providers=["CPUExecutionProvider"])
+        feats = fbank(clip, sr)
+        feats -= feats.mean(axis=0)
+        return session.run(None, {"feats": feats[None]})[0][0]
+
+    return embed
+
+
+def voice_prints(cues: list[Cue], samples, sr: int = 16000, embed=None):
     """The cues long enough to carry a voice, and one embedding for each of them."""
     import numpy as np
-    import onnxruntime as ort
 
     # Measured on the audio itself: Whisper can end its last segment after the audio does.
     clips = {i: samples[int(c.start * sr) : int(c.end * sr)] for i, c in enumerate(cues)}
     long_enough = [i for i, clip in clips.items() if len(clip) >= MIN_VOICE * sr]
     if len(long_enough) < 3:
         return long_enough, np.zeros((0, 256))
-    session = ort.InferenceSession(speaker_model(), providers=["CPUExecutionProvider"])
-    vectors = []
-    for i in long_enough:
-        feats = fbank(clips[i], sr)
-        feats -= feats.mean(axis=0)
-        vectors.append(session.run(None, {"feats": feats[None]})[0][0])
-    return long_enough, np.array(vectors)
+    embed = embed or embedder(sr)
+    return long_enough, np.array([embed(clips[i]) for i in long_enough])
 
 
-def mark_speakers(cues: list[Cue], samples, sr: int = 16000) -> list[Cue]:
+def voice_changes(labels: list[int]) -> list[tuple[int, int]]:
+    """Window labels -> (first window, speaker) for each stretch of one voice. Stretches
+    shorter than RUN windows are noise and join the stretch before them (or after, at
+    the start)."""
+    runs: list[list[int]] = []  # [first, last, speaker]
+    for k, lab in enumerate(labels):
+        if runs and runs[-1][2] == lab:
+            runs[-1][1] = k
+        else:
+            runs.append([k, k, lab])
+    while len(runs) > 1:
+        short = next((r for r in runs if r[1] - r[0] + 1 < RUN), None)
+        if short is None:
+            break
+        i = runs.index(short)
+        if i == 0:
+            runs[1][0] = short[0]
+        else:
+            runs[i - 1][1] = short[1]
+        del runs[i]
+        merged: list[list[int]] = []  # neighbours that now agree become one stretch
+        for r in runs:
+            if merged and merged[-1][2] == r[2]:
+                merged[-1][1] = r[1]
+            else:
+                merged.append(r)
+        runs = merged
+    return [(r[0], r[2]) for r in runs]
+
+
+def split_by_voice(cue: Cue, words: list, samples, centroids, embed, sr: int = 16000) -> list[tuple[Cue, int]]:
+    """Cut one Whisper segment where the voice in it changes. `words` are (start, end,
+    text) from Whisper's word timestamps; cuts fall between words, never inside one."""
+    import numpy as np
+
+    windows = [(t, samples[int(t * sr) : int((t + WINDOW) * sr)]) for t in np.arange(cue.start, cue.end - WINDOW + 1e-9, HOP)]
+    windows = [(t, clip) for t, clip in windows if len(clip) >= MIN_VOICE * sr]  # not past the audio's end
+    if len(windows) < 2 * RUN or not words:
+        return [(cue, -1)]
+    starts = [t for t, _ in windows]
+    v = np.array([embed(clip) for _, clip in windows])
+    v /= np.linalg.norm(v, axis=1, keepdims=True) + 1e-9
+    changes = voice_changes([int(k) for k in np.argmax(v @ centroids.T, axis=1)])
+    pieces, w = [], 0
+    for n, (_, who) in enumerate(changes):
+        if n + 1 < len(changes):
+            nxt = changes[n + 1][0]
+            # between the centres of the last window of this voice and the first of the next
+            cut = (starts[nxt - 1] + starts[nxt]) / 2 + WINDOW / 2
+            end = w
+            while end < len(words) and (words[end][0] + words[end][1]) / 2 < cut:
+                end += 1
+        else:
+            end = len(words)
+        if end > w:
+            chunk = words[w:end]
+            text = "".join(t for _, _, t in chunk).strip()
+            pieces.append((Cue(round(chunk[0][0], 2), round(chunk[-1][1], 2), text), who))
+        w = end
+    return pieces if len(pieces) > 1 else [(cue, -1)]
+
+
+def mark_speakers(cues: list[Cue], samples, sr: int = 16000, words: list | None = None) -> list[Cue]:
     """Name the speakers in a Whisper transcript ("Speaker 1", "Speaker 2", ...) and mark
-    a turn where the voice changes. One voice: cues come back unchanged."""
-    long_enough, vectors = voice_prints(cues, samples, sr)
+    a turn where the voice changes. With word timestamps (one list per cue), a long cue
+    that holds two voices is cut in two. One voice: cues come back unchanged."""
+    import numpy as np
+
+    embed = embedder(sr)
+    long_enough, vectors = voice_prints(cues, samples, sr, embed)
     if len(long_enough) < 3:
         return cues
     labels = cluster_voices(vectors)
     if max(labels) == 0:
         return cues
     known = dict(zip(long_enough, labels))
-    out, previous = [], None
+    unit = vectors / (np.linalg.norm(vectors, axis=1, keepdims=True) + 1e-9)
+    centroids = np.array([unit[np.array(labels) == k].mean(axis=0) for k in range(max(labels) + 1)])
+    centroids /= np.linalg.norm(centroids, axis=1, keepdims=True)
+    pieces = []  # (cue, speaker, index of the cue it came from)
     for i, c in enumerate(cues):
-        nearest = min(known, key=lambda k: abs(k - i))  # short cues: the closest embedded one
-        who = f"Speaker {known[nearest] + 1}"
-        out.append(dataclasses.replace(c, speaker=who, turn=who != previous))
-        previous = who
+        if words and words[i] and i in known and c.end - c.start >= SPLIT_MIN:
+            split = split_by_voice(c, words[i], samples, centroids, embed, sr)
+            if len(split) > 1:
+                pieces += [(piece, who, i) for piece, who in split]
+                continue
+        pieces.append((c, known.get(i), i))
+    order: dict[int, int] = {}  # renumber: a split can change who speaks first
+    out, previous = [], None
+    for c, who, i in pieces:
+        if who is None:  # short cues: the closest embedded one
+            who = known[min(known, key=lambda k: abs(k - i))]
+        name = f"Speaker {order.setdefault(who, len(order)) + 1}"
+        out.append(dataclasses.replace(c, speaker=name, turn=name != previous))
+        previous = name
     return out
 
 
