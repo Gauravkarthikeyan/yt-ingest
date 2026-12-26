@@ -44,7 +44,8 @@ every reference turn are skipped. Nothing was changed after seeing these.
 | cut by voice | 94.6% | 34.3% |
 
 22 Whisper segments held two voices; 10 were cut, and no one-voice segment was.
-The gain is smaller than on LibriSpeech because broadcast speakers rarely
-interrupt within a second of each other the way the stitched exchanges do.
+The gain is smaller than on LibriSpeech. My guess, not measured: Whisper
+already ends most broadcast segments at the turn, so fewer words sit on the
+wrong side (22 mixed segments in 39 minutes, against 63 in the stitched set).
 The worst recording is the known failure from the 24 Dec notes: two people
 whose voices cluster as one, so no amount of cutting can separate them.
