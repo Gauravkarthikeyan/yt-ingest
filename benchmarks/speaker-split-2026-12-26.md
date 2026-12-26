@@ -28,3 +28,23 @@ the shipped ones (SPLIT_MIN 3 s, WINDOW 1.5 s, HOP 0.5 s, RUN 2).
 The extra time only applies when more than one speaker was found, and scales
 with how much speech sits in segments of 3 s or more: here about 1.3 s per
 minute of dense back-and-forth, on the same CPU-only machine as the table.
+
+## Held out: real broadcast audio (same day, 22:50)
+
+`benchmarks/speaker_voxconverse_words.py` on the VoxConverse test shard
+(`dev-00003-of-00005`, the one the speaker floor was never tuned on): 14
+recordings of 1 to 5 minutes with 1 to 4 speakers, 39 minutes in all, through
+faster-whisper `base` with word timestamps. Words are scored against the
+reference speaker at their midpoint; words in overlapping speech or outside
+every reference turn are skipped. Nothing was changed after seeing these.
+
+| speaker per | words on the right speaker | worst recording |
+|---|---|---|
+| per segment | 93.9% | 34.3% |
+| cut by voice | 94.6% | 34.3% |
+
+22 Whisper segments held two voices; 10 were cut, and no one-voice segment was.
+The gain is smaller than on LibriSpeech because broadcast speakers rarely
+interrupt within a second of each other the way the stitched exchanges do.
+The worst recording is the known failure from the 24 Dec notes: two people
+whose voices cluster as one, so no amount of cutting can separate them.
